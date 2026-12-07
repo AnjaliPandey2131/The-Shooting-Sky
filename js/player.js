@@ -55,9 +55,10 @@ export class Player {
      * @param {SoundManager}            sound
      * @param {EnergyManager}           energyManager - may be null for menu preview
      */
-    update(input, platformManager, floatingPlatforms, sound, energyManager = null, worldEffects = null) {
+    update(input, platformManager, floatingPlatforms, sound, energyManager = null, worldEffects = null, dt = 1 / 60) {
         if (this.isDead) return;
 
+        const frameScale = Math.max(0.05, dt * 60);
         const now = performance.now() / 1000;
 
         // ── Gather energy-based physics multipliers (safe defaults if no manager) ──
@@ -77,21 +78,21 @@ export class Player {
 
         // Smooth crouch lerp for limb rendering
         const targetCrouch = this.isCrouching ? 1 : 0;
-        this.crouchProgress += (targetCrouch - this.crouchProgress) * 0.3;
+        this.crouchProgress += (targetCrouch - this.crouchProgress) * Math.min(1, 0.3 * frameScale);
 
-        // 2. Horizontal Movement Logic (speed scaled by energy)
+        // 2. Horizontal Movement Logic (speed scaled by energy & dt)
         const baseSpeed = this.isCrouching ? CONFIG.PLAYER.CROUCH_SPEED : CONFIG.PLAYER.WALK_SPEED;
         const moveSpeed = baseSpeed * speedMult;
         const isMovingHorizontal = input.left || input.right;
 
         if (input.left) {
-            this.vx -= CONFIG.PLAYER.ACCELERATION;
+            this.vx -= CONFIG.PLAYER.ACCELERATION * frameScale;
             this.facingRight = false;
         } else if (input.right) {
-            this.vx += CONFIG.PLAYER.ACCELERATION;
+            this.vx += CONFIG.PLAYER.ACCELERATION * frameScale;
             this.facingRight = true;
         } else {
-            this.vx *= CONFIG.PLAYER.FRICTION;
+            this.vx *= Math.pow(CONFIG.PLAYER.FRICTION, frameScale);
         }
 
         // Clamp horizontal velocity to energy-adjusted max
@@ -102,7 +103,7 @@ export class Player {
             this.x += this.standingOnTile.dx;
         }
 
-        this.x += this.vx + (worldEffects?.windForce || 0);
+        this.x += (this.vx + (worldEffects?.windForce || 0)) * frameScale;
 
         // Keep inside screen bounds
         if (this.x < 10) {
@@ -115,12 +116,10 @@ export class Player {
 
         // 3. Funny Movement Sounds — interval adjusted by energy cadence
         if (this.isGrounded && isMovingHorizontal && Math.abs(this.vx) > 2) {
-            // Pass a compressed 'now' so cadence changes the effective interval
-            // Lower cadence → slower → lower effective playback rate
             sound.playMoveSound(now, cadence);
         }
 
-        // 4. Vertical Physics & Jump Logic (jump force scaled by energy)
+        // 4. Vertical Physics & Jump Logic (jump force scaled by energy & dt)
         if (input.jump && this.isGrounded && !this.isCrouching) {
             this.vy = CONFIG.PLAYER.JUMP_FORCE * jumpMult;
             this.isGrounded = false;
@@ -131,15 +130,15 @@ export class Player {
             this.jumpSoundPlayed = false;
         }
 
-        // Apply Gravity (scaled by world gravity multiplier)
-        this.vy += CONFIG.PLAYER.GRAVITY * (worldEffects?.gravityMult || 1.0);
+        // Apply Gravity (scaled by world gravity multiplier & dt)
+        this.vy += CONFIG.PLAYER.GRAVITY * (worldEffects?.gravityMult || 1.0) * frameScale;
 
         // Platform carry: add vertical delta if standing on moving tile
         if (this.standingOnTile && this.standingOnTile.state !== TILE_STATE.GONE) {
             this.y += this.standingOnTile.dy;
         }
 
-        this.y += this.vy;
+        this.y += this.vy * frameScale;
 
         // 5. Reset grounded state before collision checks
         const wasGrounded = this.isGrounded;
@@ -175,7 +174,7 @@ export class Player {
                 this.isGrounded = true;
                 this.standingOnTile = tile;
                 // Notify tile that player is standing on it
-                tile.onPlayerStand(1 / 60, sound); // approximate dt
+                tile.onPlayerStand(dt, sound);
             }
         }
 
@@ -189,18 +188,18 @@ export class Player {
         }
 
         // Decay landing recoil
-        this.landingSquish *= 0.75;
+        this.landingSquish *= Math.pow(0.75, frameScale);
 
-        // Update animation stride counter — speed scaled by energy cadence
+        // Update animation stride counter — speed scaled by energy cadence & dt
         if (this.isGrounded && Math.abs(this.vx) > 0.5) {
-            this.animTimer += Math.abs(this.vx) * 0.15 * cadence;
+            this.animTimer += Math.abs(this.vx) * 0.15 * cadence * frameScale;
         } else if (!this.isGrounded) {
-            this.animTimer += 0.1;
+            this.animTimer += 0.1 * frameScale;
         }
 
         // Near-miss cooldown decay
         if (this.nearMissCooldown > 0) {
-            this.nearMissCooldown -= 1 / 60;
+            this.nearMissCooldown = Math.max(0, this.nearMissCooldown - dt);
         }
 
         // Update motion trail when moving/airborne
@@ -213,7 +212,7 @@ export class Player {
             if (this.trail.length > 10) this.trail.shift();
         }
         for (let i = this.trail.length - 1; i >= 0; i--) {
-            this.trail[i].alpha -= 0.055;
+            this.trail[i].alpha -= 0.055 * frameScale;
             if (this.trail[i].alpha <= 0) this.trail.splice(i, 1);
         }
     }

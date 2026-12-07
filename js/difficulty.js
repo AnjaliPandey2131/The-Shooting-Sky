@@ -72,7 +72,7 @@ export class DifficultyManager {
         // 5. Update Active Hazards
         for (let i = this.hazards.length - 1; i >= 0; i--) {
             const h = this.hazards[i];
-            h.update(particleSystem, hazardSpeedMult);
+            h.update(particleSystem, hazardSpeedMult, dt);
             if (h.isOffscreen) {
                 this.hazards.splice(i, 1);
             }

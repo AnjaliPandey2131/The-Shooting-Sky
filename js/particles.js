@@ -71,17 +71,18 @@ export class ParticleSystem {
         });
     }
 
-    updateAndDraw(ctx, canvasWidth, canvasHeight) {
+    updateAndDraw(ctx, canvasWidth, canvasHeight, dt = 1 / 60) {
+        const frameScale = dt * 60;
         // Update and draw active gameplay particles.
         for (let i = this.particles.length - 1; i >= 0; i--) {
             const p = this.particles[i];
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vy += p.gravity;
-            p.alpha -= p.decay;
+            p.x += p.vx * frameScale;
+            p.y += p.vy * frameScale;
+            p.vy += p.gravity * frameScale;
+            p.alpha -= p.decay * frameScale;
 
             if (p.vRot) {
-                p.rotation += p.vRot;
+                p.rotation += p.vRot * frameScale;
             }
 
             if (p.alpha <= 0) {

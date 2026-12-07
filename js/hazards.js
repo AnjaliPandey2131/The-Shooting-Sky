@@ -20,10 +20,11 @@ export class Hazard {
         this.rotSpeed = (Math.random() - 0.5) * 0.08;
     }
 
-    update(particleSystem, speedMult = 1.0) {
-        this.x += this.vx * speedMult;
-        this.y += this.vy * speedMult;
-        this.rotation += this.rotSpeed * speedMult;
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        const frameScale = dt * 60;
+        this.x += this.vx * speedMult * frameScale;
+        this.y += this.vy * speedMult * frameScale;
+        this.rotation += this.rotSpeed * speedMult * frameScale;
 
         if (this.y - this.radius > CONFIG.CANVAS_HEIGHT ||
             this.x + this.radius < -50 ||
@@ -49,8 +50,8 @@ export class ShootingStar extends Hazard {
         super(x, -20, CONFIG.HAZARDS.SHOOTING_STAR.RADIUS, vx, speed, CONFIG.HAZARDS.SHOOTING_STAR.COLOR, CONFIG.HAZARDS.SHOOTING_STAR.SCORE_VALUE);
     }
 
-    update(particleSystem, speedMult = 1.0) {
-        super.update(particleSystem, speedMult);
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        super.update(particleSystem, speedMult, dt);
         if (Math.random() < 0.6) {
             particleSystem.createTrail(this.x, this.y, '#00f0ff', 2.5);
         }
@@ -88,8 +89,8 @@ export class Hailstone extends Hazard {
         super(x, -15, CONFIG.HAZARDS.HAILSTONE.RADIUS, (Math.random() - 0.5) * 1.5, speed, CONFIG.HAZARDS.HAILSTONE.COLOR, CONFIG.HAZARDS.HAILSTONE.SCORE_VALUE);
     }
 
-    update(particleSystem, speedMult = 1.0) {
-        super.update(particleSystem, speedMult);
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        super.update(particleSystem, speedMult, dt);
         if (Math.random() < 0.4) {
             particleSystem.createTrail(this.x, this.y, '#a5f3fc', 2);
         }
@@ -163,8 +164,8 @@ export class Fireball extends Hazard {
         super(x, -25, CONFIG.HAZARDS.FIREBALL.RADIUS, (Math.random() - 0.5) * 2.5, speed, CONFIG.HAZARDS.FIREBALL.COLOR, CONFIG.HAZARDS.FIREBALL.SCORE_VALUE);
     }
 
-    update(particleSystem) {
-        super.update(particleSystem);
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        super.update(particleSystem, speedMult, dt);
         particleSystem.createTrail(this.x, this.y, '#ff4500', 4);
         if (Math.random() < 0.5) {
             particleSystem.createTrail(this.x, this.y - 10, '#ffcc00', 2.5);

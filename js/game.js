@@ -268,15 +268,16 @@ export class GameEngine {
 
             const onPointerDown = (e) => {
                 e.preventDefault();
-                sound.ensureAudioContext();
-                if (this.state !== GAME_STATE.PLAYING || this.isPaused) return;
+                if (this.state !== GAME_STATE.PLAYING || this.isPaused || this.tutorialPaused) return;
 
+                // Register input flag immediately before any audio/haptic side effects
                 activePointers.add(e.pointerId);
                 this.keys[key] = true;
                 btn.classList.add('active');
 
+                if (!sound.initialized) sound.ensureAudioContext();
                 if (haptic && navigator.vibrate) {
-                    try { navigator.vibrate(12); } catch (err) {}
+                    try { navigator.vibrate(10); } catch (err) {}
                 }
 
                 try {
@@ -655,10 +656,12 @@ export class GameEngine {
     }
 
     startLoop() {
+        this._lastDt = 1 / 60;
         const loop = (timestamp) => {
             if (!this.lastFrameTime) this.lastFrameTime = timestamp;
             const dt = Math.min((timestamp - this.lastFrameTime) / 1000, 0.1);
             this.lastFrameTime = timestamp;
+            this._lastDt = dt;
 
             this.update(dt);
             this.draw();
@@ -731,7 +734,8 @@ export class GameEngine {
                 this.floatingPlatforms,
                 sound,
                 this.energy,
-                { gravityMult: this.activeWorld.gravityMult, windForce }
+                { gravityMult: this.activeWorld.gravityMult, windForce },
+                dt
             );
 
             if (this.player.y > CONFIG.GROUND_Y + 100) {
@@ -915,7 +919,7 @@ export class GameEngine {
             ctx.restore();
         }
 
-        this.particles.updateAndDraw(this.ctx, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+        this.particles.updateAndDraw(this.ctx, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT, this._lastDt || 1 / 60);
         this.platform.draw(this.ctx);
         this.floatingPlatforms.draw(this.ctx);
 

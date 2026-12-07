@@ -47,11 +47,12 @@ export class Coin {
             });
         }
 
+        const frameScale = dt * 60;
         for (let i = this.sparkles.length - 1; i >= 0; i--) {
             const s = this.sparkles[i];
-            s.x += s.vx;
-            s.y += s.vy;
-            s.alpha -= 0.04;
+            s.x += s.vx * frameScale;
+            s.y += s.vy * frameScale;
+            s.alpha -= 0.04 * frameScale;
             if (s.alpha <= 0) this.sparkles.splice(i, 1);
         }
 
@@ -144,9 +145,10 @@ export class FloatingText {
     }
 
     update(dt) {
-        this.y += this.vy;
+        const frameScale = dt * 60;
+        this.y += this.vy * frameScale;
         this.alpha -= dt * 1.5;
-        this.vy *= 0.97;
+        this.vy *= Math.pow(0.97, frameScale);
         if (this.alpha <= 0) this.alive = false;
     }
 

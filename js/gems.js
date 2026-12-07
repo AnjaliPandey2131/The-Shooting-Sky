@@ -19,9 +19,10 @@ class Gem {
     }
 
     update(dt) {
+        const frameScale = dt * 60;
         this.age += dt;
-        this.x += this.vx;
-        this.y += this.vy;
+        this.x += this.vx * frameScale;
+        this.y += this.vy * frameScale;
         if (this.x < 30 || this.x > CONFIG.CANVAS_WIDTH - 30) {
             this.vx *= -1;
         }
