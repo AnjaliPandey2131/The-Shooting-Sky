@@ -34,8 +34,25 @@ service cloud.firestore {
     }
 
     // ── Global Leaderboard (public to authenticated players, no emails) ────
-    // Authenticated users can read Top 10 scores, but can only write their own entry.
+    // Classic Survival stays in leaderboard/{userId}; Time Attack and Challenge
+    // use separate collections so mode scores never mix.
     match /leaderboard/{userId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && _validLeaderboardEntry();
+      allow delete: if false;
+    }
+
+    match /leaderboard_time_attack/{userId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && _validLeaderboardEntry();
+      allow delete: if false;
+    }
+
+    match /leaderboard_challenge/{userId} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
                             && request.auth.uid == userId
@@ -69,7 +86,9 @@ service cloud.firestore {
           && (!d.keys().hasAny(['dailyMissions']) || d.dailyMissions is map)
           && (!d.keys().hasAny(['totalNearMisses']) || (d.totalNearMisses is int && d.totalNearMisses >= 0))
           && (!d.keys().hasAny(['bestCombo']) || (d.bestCombo is int && d.bestCombo >= 0))
-          && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0));
+          && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0))
+          && (!d.keys().hasAny(['bestTimeAttackScore']) || (d.bestTimeAttackScore is int && d.bestTimeAttackScore >= 0))
+          && (!d.keys().hasAny(['bestChallengeScore']) || (d.bestChallengeScore is int && d.bestChallengeScore >= 0));
     }
 
     function _validProfileUpdate() {
@@ -81,7 +100,8 @@ service cloud.firestore {
                      'localScoreMigrated','currentStreak','bestStreak',
                      'lastPlayedDate','selectedWorld','unlockedWorlds',
                      'unlockedSkins','selectedSkin','dailyMissions',
-                     'totalNearMisses','bestCombo','bossesDefeated'];
+                     'totalNearMisses','bestCombo','bossesDefeated',
+                     'bestTimeAttackScore','bestChallengeScore'];
       return request.resource.data.diff(resource.data).affectedKeys()
                                   .hasOnly(allowed)
           && (!request.resource.data.keys().hasAny(['totalGems'])

@@ -3667,6 +3667,87 @@ body.reduced-motion *::after {
     font-size: 0.72rem !important;
 }
 
+/* Desktop & Default Compact 4x2 Game Over Modal */
+#gameover-screen .gameover-panel {
+    max-width: 580px;
+    width: min(94vw, 580px);
+    max-height: 92dvh;
+    padding: 18px 22px;
+    gap: 10px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow-y: auto;
+}
+#gameover-screen .gameover-title {
+    font-size: 1.85rem;
+    margin-bottom: 2px;
+}
+#gameover-screen .stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    width: 100%;
+}
+#gameover-screen .coins-stat {
+    grid-column: span 1 !important;
+}
+#gameover-screen .stat-box {
+    padding: 8px 6px;
+}
+#gameover-screen .stat-lbl {
+    font-size: 0.58rem;
+}
+#gameover-screen .stat-val {
+    font-size: 0.95rem;
+}
+#gameover-screen .button-row {
+    flex-shrink: 0;
+    margin-top: 4px;
+    width: 100%;
+    justify-content: center;
+}
+
+/* Leaderboard Mode Filter Pills */
+.lb-mode-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.lb-mode-pill {
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.55);
+    color: #94a3b8;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.lb-mode-pill:hover {
+    transform: translateY(-1px);
+    color: #f8fafc;
+    border-color: rgba(56, 189, 248, 0.5);
+}
+.lb-mode-pill.active {
+    background: rgba(14, 165, 233, 0.2);
+    border-color: #38bdf8;
+    color: #38bdf8;
+}
+[data-theme="light"] .lb-mode-pill {
+    background: rgba(255, 255, 255, 0.72);
+    color: #475569;
+    border-color: rgba(15, 23, 42, 0.15);
+}
+[data-theme="light"] .lb-mode-pill.active {
+    background: rgba(14, 165, 233, 0.14);
+    border-color: #0284c7;
+    color: #0284c7;
+}
+
 /* Mobile Landscape Compact Fit for Pause & Game Over */
 @media (max-height: 520px) {
     .pause-card {
@@ -3681,12 +3762,23 @@ body.reduced-motion *::after {
         padding: 6px 10px;
         font-size: 0.68rem;
     }
-    #gameover-screen .stats-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    #gameover-screen .gameover-panel {
+        max-height: 92dvh;
+        padding: 10px 14px !important;
         gap: 6px !important;
     }
+    #gameover-screen .gameover-title {
+        font-size: 1.15rem !important;
+    }
+    #gameover-screen .stats-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+    }
     #gameover-screen .stat-box {
-        padding: 6px 8px !important;
+        padding: 5px 6px !important;
+    }
+    #gameover-screen .stat-val {
+        font-size: 0.82rem !important;
     }
     .boss-hud {
         width: min(220px, 44vw);

@@ -24,6 +24,7 @@ let _startGameCb    = null;
 let _selectedWorld  = getSavedWorldId();
 let _selectedMode   = getSavedModeId();
 let _selectedSkin   = getSavedSkinId();
+let _lbMode         = 'classic';
 let _currentStreak  = 0;
 let _totalGems      = 0;
 let _cachedProfile  = null;
@@ -200,10 +201,15 @@ function _build() {
                 <!-- 2. Leaderboard panel -->
                 <div id="dash-panel-leaderboard" class="dash-panel">
                     <div class="dash-heading-row">
-                        <h2 class="dash-heading">Global Leaderboard (Top 20)</h2>
+                        <h2 id="dash-lb-heading" class="dash-heading">Global Leaderboard — Classic (Top 20)</h2>
                         <button id="dash-lb-refresh" class="secondary-btn lb-refresh-btn" type="button">
                             ${ICONS.refresh}<span>Refresh</span>
                         </button>
+                    </div>
+                    <div id="dash-lb-mode-tabs" class="lb-mode-tabs">
+                        <button class="lb-mode-pill active" data-lb-mode="classic" type="button">Classic</button>
+                        <button class="lb-mode-pill" data-lb-mode="time_attack" type="button">Time Attack</button>
+                        <button class="lb-mode-pill" data-lb-mode="challenge" type="button">Challenge</button>
                     </div>
                     <div id="dash-leaderboard-list" class="leaderboard-list">
                         <div class="history-loading">Loading…</div>
@@ -335,6 +341,16 @@ function _bindDashEvents() {
 
     document.getElementById('dash-lb-refresh')?.addEventListener('click', () => {
         _loadLeaderboard();
+    });
+
+    document.querySelectorAll('#dash-lb-mode-tabs .lb-mode-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            _lbMode = btn.dataset.lbMode || 'classic';
+            document.querySelectorAll('#dash-lb-mode-tabs .lb-mode-pill').forEach(b => {
+                b.classList.toggle('active', b === btn);
+            });
+            _loadLeaderboard();
+        });
     });
 
     document.getElementById('dash-guide-btn')?.addEventListener('click', () => {
@@ -749,14 +765,23 @@ function _renderArmory(profile) {
     });
 }
 
-// ── Load Top 10 Leaderboard ───────────────────────────────────────────────────
+// ── Load Top 20 Leaderboard (Per Mode) ────────────────────────────────────────
 async function _loadLeaderboard() {
     const list = document.getElementById('dash-leaderboard-list');
+    const heading = document.getElementById('dash-lb-heading');
+    const modeLabels = {
+        classic: 'Classic',
+        time_attack: 'Time Attack',
+        challenge: 'Challenge'
+    };
+    if (heading) {
+        heading.textContent = `Global Leaderboard — ${modeLabels[_lbMode] || 'Classic'} (Top 20)`;
+    }
     if (!list) return;
     list.innerHTML = '<div class="history-loading">Loading leaderboard…</div>';
 
     try {
-        const entries = await fetchLeaderboard(20);
+        const entries = await fetchLeaderboard(20, _lbMode);
         list.innerHTML = '';
 
         if (!entries.length) {

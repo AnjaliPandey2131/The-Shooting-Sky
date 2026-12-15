@@ -45,8 +45,17 @@ function _getTodayAndYesterday() {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const userRef        = uid => doc(db, 'users', uid);
 const runsRef        = uid => collection(db, 'users', uid, 'gameRuns');
-const leaderboardRef = uid => doc(db, 'leaderboard', uid);
-const leaderboardCol = ()  => collection(db, 'leaderboard');
+const _lbCollectionName = (modeKey = 'classic') => {
+    if (modeKey === 'time_attack' || modeKey === 'time_attack_60' || modeKey === 'time_attack_120') {
+        return 'leaderboard_time_attack';
+    }
+    if (modeKey === 'challenge') {
+        return 'leaderboard_challenge';
+    }
+    return 'leaderboard';
+};
+const leaderboardRef = (uid, modeKey = 'classic') => doc(db, _lbCollectionName(modeKey), uid);
+const leaderboardCol = (modeKey = 'classic') => collection(db, _lbCollectionName(modeKey));
 
 // ── Create / update user profile on login ────────────────────────────────────
 /**
@@ -151,9 +160,9 @@ export async function migrateLocalScore(uid, storageKey) {
  * Writes/updates leaderboard/{uid} with non-sensitive public fields only
  * (never email). Keeps users/{uid} private.
  */
-export async function syncLeaderboardEntry(uid, displayName, bestScore, highestStage) {
+export async function syncLeaderboardEntry(uid, displayName, bestScore, highestStage, modeKey = 'classic') {
     try {
-        await setDoc(leaderboardRef(uid), {
+        await setDoc(leaderboardRef(uid, modeKey), {
             uid,
             displayName:  displayName || 'Space Traveller',
             bestScore:    Math.floor(bestScore || 0),
@@ -165,13 +174,14 @@ export async function syncLeaderboardEntry(uid, displayName, bestScore, highestS
     }
 }
 
-// ── Fetch Top 10 Global Leaderboard ───────────────────────────────────────────
+// ── Fetch Top 20 Global Leaderboard (per mode) ────────────────────────────────
 /**
- * Fetches Top 20 players ordered by bestScore descending.
+ * Fetches Top 20 players ordered by bestScore descending for a given mode.
+ * modeKey: 'classic' | 'time_attack' | 'challenge'
  */
-export async function fetchLeaderboard(topN = 20) {
+export async function fetchLeaderboard(topN = 20, modeKey = 'classic') {
     const q = query(
-        leaderboardCol(),
+        leaderboardCol(modeKey),
         orderBy('bestScore', 'desc'),
         limit(topN)
     );
@@ -286,6 +296,23 @@ export async function saveGameRun(uid, runData) {
             updates.highestStage = highestStageReached;
         }
 
+        // Mode-specific leaderboard bests (Time Attack & Challenge never mix with Classic)
+        const isTimeAttack = mode === 'time_attack_60' || mode === 'time_attack_120';
+        const isChallenge  = mode === 'challenge';
+        let modeLbKey = 'classic';
+        let modeBest  = nextBestScore;
+        if (isTimeAttack) {
+            modeLbKey = 'time_attack';
+            const prevTA = data.bestTimeAttackScore || 0;
+            modeBest = roundedScore > prevTA ? roundedScore : prevTA;
+            if (roundedScore > prevTA) updates.bestTimeAttackScore = roundedScore;
+        } else if (isChallenge) {
+            modeLbKey = 'challenge';
+            const prevCh = data.bestChallengeScore || 0;
+            modeBest = roundedScore > prevCh ? roundedScore : prevCh;
+            if (roundedScore > prevCh) updates.bestChallengeScore = roundedScore;
+        }
+
         tx.set(runDocRef, {
             score:               roundedScore,
             coinsCollected:      roundedCoins,
@@ -304,11 +331,12 @@ export async function saveGameRun(uid, runData) {
 
         tx.update(userRef(uid), updates);
 
-        if (recordsToLeaderboard) {
+        if (recordsToLeaderboard || isTimeAttack || isChallenge) {
             leaderProfile = {
                 displayName:  data.displayName || 'Space Traveller',
-                bestScore:    nextBestScore,
-                highestStage: nextHighestStage
+                bestScore:    modeBest,
+                highestStage: isTimeAttack || isChallenge ? Math.max(1, highestStageReached) : nextHighestStage,
+                modeKey:      modeLbKey
             };
         }
     });
@@ -319,7 +347,8 @@ export async function saveGameRun(uid, runData) {
             uid,
             leaderProfile.displayName,
             leaderProfile.bestScore,
-            leaderProfile.highestStage
+            leaderProfile.highestStage,
+            leaderProfile.modeKey
         );
     }
 
@@ -371,12 +400,15 @@ export async function equipSkin(uid, skinId) {
 // ── Update custom Gamer Tag / Display Name ────────────────────────────────────
 export async function updatePlayerDisplayName(uid, newName) {
     await updateDoc(userRef(uid), { displayName: newName });
-    const lbSnap = await getDoc(leaderboardRef(uid));
-    if (lbSnap.exists()) {
-        await updateDoc(leaderboardRef(uid), {
-            displayName: newName,
-            updatedAt: serverTimestamp()
-        });
+    for (const modeKey of ['classic', 'time_attack', 'challenge']) {
+        const ref = leaderboardRef(uid, modeKey);
+        const lbSnap = await getDoc(ref);
+        if (lbSnap.exists()) {
+            await updateDoc(ref, {
+                displayName: newName,
+                updatedAt: serverTimestamp()
+            });
+        }
     }
 }
 
