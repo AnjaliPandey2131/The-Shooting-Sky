@@ -154,23 +154,15 @@ export class PlatformManager {
         this.segments.forEach(seg => seg.reset());
     }
 
-    // Checks if feet position X is over an intact/cracked segment
+    // Always return solid ground Y so player never falls into an abyss
     getGroundYAt(x) {
-        for (let seg of this.segments) {
-            if (seg.state !== SEGMENT_STATE.CRUMBLED) {
-                if (x >= seg.x && x <= seg.x + seg.width) {
-                    return seg.y;
-                }
-            }
-        }
-        return null; // Gap! No solid ground beneath foot!
+        return CONFIG.GROUND_Y;
     }
 
-    // Trigger platform deterioration based on current stage config
+    // Trigger platform crack visuals based on current stage config (no fatal collapse)
     updateDeterioration(stageConfig, dt, particleSystem, sound) {
         if (!stageConfig.PLATFORM_CRACKING) return;
 
-        // 1. Update crack visuals
         if (stageConfig.CRACK_STAGE_MAX >= 1) {
             this.segments.forEach(seg => {
                 if (seg.state === SEGMENT_STATE.INTACT && Math.random() < 0.002) {
@@ -181,24 +173,6 @@ export class PlatformManager {
                 }
             });
         }
-
-        // 2. Trigger crumbling gaps if stage allows collapses
-        if (stageConfig.CRACK_STAGE_MAX >= 3) {
-            const currentCrumbled = this.segments.filter(s => s.state === SEGMENT_STATE.CRUMBLED || s.state === SEGMENT_STATE.WARNING).length;
-            if (currentCrumbled < stageConfig.MAX_CRUMBLED) {
-                // Find candidates (must not crumble all adjacent segments to guarantee jumpable gaps)
-                const candidates = this.segments.filter(s => s.state !== SEGMENT_STATE.CRUMBLED && s.state !== SEGMENT_STATE.WARNING);
-
-                if (candidates.length > 3 && Math.random() < 0.003) {
-                    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-                    chosen.triggerWarning(2.2);
-                    sound.playWarning();
-                }
-            }
-        }
-
-        // 3. Update individual segment warning timers & debris
-        this.segments.forEach(seg => seg.update(dt, particleSystem, sound));
     }
 
     draw(ctx) {

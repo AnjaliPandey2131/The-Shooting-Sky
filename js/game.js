@@ -738,11 +738,6 @@ export class GameEngine {
                 dt
             );
 
-            if (this.player.y > CONFIG.GROUND_Y + 100) {
-                this.gameOver("Fell into the broken abyss!");
-                return;
-            }
-
             this.floatingPlatforms.update(
                 dt,
                 this.difficulty.survivalTime,

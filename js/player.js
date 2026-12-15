@@ -148,10 +148,10 @@ export class Player {
         const feetX = this.x + this.width / 2;
         const currentFeetY = this.y + this.height;
 
-        // 6a. Check main ground platform segments
+        // 6a. Check main ground platform segments (anti-tunneling: catch any fall >= groundSurfaceY)
         const groundSurfaceY = platformManager.getGroundYAt(feetX);
         if (groundSurfaceY !== null) {
-            if (this.vy >= 0 && currentFeetY >= groundSurfaceY && currentFeetY <= groundSurfaceY + 25) {
+            if (this.vy >= 0 && currentFeetY >= groundSurfaceY) {
                 if (!wasGrounded) {
                     this.landingSquish = 0.8;
                 }
