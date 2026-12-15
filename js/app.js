@@ -24,6 +24,11 @@ export async function bootApp() {
     initTheme();
     sound.syncMuteUI();
 
+    // Start ambient cosmic soundtrack gently on first user interaction
+    const unlockAudio = () => sound.ensureAudioContext();
+    window.addEventListener('pointerdown', unlockAudio, { once: true });
+    window.addEventListener('keydown', unlockAudio, { once: true });
+
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
         document.body.classList.add('has-touch');
     }

@@ -5,6 +5,7 @@
 
 import { signInWithGoogle } from './auth.js';
 import { toggleTheme, getTheme } from './theme.js';
+import { attachAmbientSpace } from './ambientSpace.js';
 
 // ── DOM references ────────────────────────────────────────────────────────────
 let _loginScreen   = null;
@@ -29,7 +30,6 @@ function _build() {
     _loginScreen = document.createElement('div');
     _loginScreen.id = 'login-screen';
     _loginScreen.innerHTML = `
-        <div class="login-stars" id="login-stars-bg"></div>
         <button id="login-theme-btn" class="theme-toggle-btn floating-theme-btn" data-theme-toggle type="button" title="Toggle Theme">
             <span class="theme-icon" data-svg-icon="true"></span>
             <span class="theme-label">${isLight ? 'Solar Sky' : 'Midnight Space'}</span>
@@ -42,7 +42,7 @@ function _build() {
             </div>
 
             <div class="login-features">
-                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> Global Top 10</span>
+                <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg> Global Top 20</span>
                 <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg> Cloud Stats</span>
                 <span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Daily Missions</span>
             </div>
@@ -71,7 +71,7 @@ function _build() {
     `;
 
     document.body.appendChild(_loginScreen);
-    _spawnStars();
+    attachAmbientSpace(_loginScreen);
     _signInBtn  = document.getElementById('google-signin-btn');
     _errorEl    = document.getElementById('login-error');
     _loadingEl  = document.getElementById('login-loading');

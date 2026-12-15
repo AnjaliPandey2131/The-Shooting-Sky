@@ -3463,3 +3463,58 @@ html, body {
 .lb-you-badge {
     flex-shrink: 0;
 }
+
+
+/* ═════════════════════════════════════════════════════════════
+   AMBIENT SPACE CANVAS & DESKTOP SIDEBAR FIT POLISH
+   ═════════════════════════════════════════════════════════════ */
+
+.ambient-space-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+    display: block;
+}
+
+@media (min-width: 861px) {
+    #dashboard-screen .dash-sidebar {
+        padding: 18px 16px;
+        gap: 12px;
+    }
+
+    #dashboard-screen .profile-section {
+        padding-bottom: 12px;
+        gap: 7px;
+    }
+
+    #dashboard-screen .profile-avatar {
+        width: 58px;
+        height: 58px;
+    }
+
+    #dashboard-screen .dash-start-btn {
+        flex-shrink: 0;
+        padding: 11px 14px;
+        line-height: 1.25;
+        overflow: visible;
+    }
+
+    #dashboard-screen .dash-nav {
+        gap: 3px;
+    }
+
+    #dashboard-screen .nav-item {
+        padding: 8px 12px;
+    }
+
+    #dashboard-screen .dash-util-btn {
+        padding: 8px 8px;
+        font-size: 0.72rem;
+        line-height: 1.25;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+}

@@ -12,6 +12,7 @@ import { WORLDS, isWorldUnlocked, getSavedWorldId, saveLocalWorldId } from './wo
 import { SKINS, getSavedSkinId, saveLocalSkinId } from './skins.js';
 import { MISSION_DEFS, normalizeDailyMissions } from './missions.js';
 import { resetTutorial } from './tutorial.js';
+import { attachAmbientSpace } from './ambientSpace.js';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let _dashScreen     = null;
@@ -95,9 +96,6 @@ function _build() {
     _dashScreen = document.createElement('div');
     _dashScreen.id = 'dashboard-screen';
     _dashScreen.innerHTML = `
-        <!-- Animated star background -->
-        <div class="dash-stars" id="dash-stars-bg"></div>
-
         <div class="dash-layout">
 
             <!-- ── LEFT PANEL ── -->
@@ -264,7 +262,7 @@ function _build() {
     `;
 
     document.body.appendChild(_dashScreen);
-    _spawnStars();
+    attachAmbientSpace(_dashScreen);
     _bindDashEvents();
     sound.syncMuteUI();
     const themeIconEl = document.querySelector('#dash-theme-btn .theme-icon');

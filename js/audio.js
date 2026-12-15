@@ -24,6 +24,13 @@ class SoundManager {
         // Track active nodes (to limit overlap)
         this.activeNodes = 0;
         this.MAX_NODES = 12;
+
+        // Ambient space soundtrack state
+        this.musicStarted = false;
+        this.musicGain = null;
+        this._musicTimer = null;
+        this._chimeTimer = null;
+        this._chordIndex = 0;
     }
 
     _loadMuted() {
@@ -56,6 +63,12 @@ class SoundManager {
 
             this.masterFilter.connect(this.masterGain);
             this.masterGain.connect(this.ctx.destination);
+
+            // Separate ambient music bus so Mute toggles smoothly
+            this.musicGain = this.ctx.createGain();
+            this.musicGain.gain.setValueAtTime(this.muted ? 0 : 0.16, this.ctx.currentTime);
+            this.musicGain.connect(this.ctx.destination);
+
             this.initialized = true;
         } catch (e) {
             console.warn("Web Audio API not supported", e);
@@ -74,14 +87,115 @@ class SoundManager {
         if (this.ctx && this.ctx.state === 'suspended') {
             this.ctx.resume();
         }
+        if (!this.muted && !this.musicStarted) {
+            this.startAmbientMusic();
+        }
     }
 
     toggleMute() {
         this.muted = !this.muted;
         if (this.muted) this.stopRageBaitSpeech();
+        if (this.ctx && this.musicGain) {
+            const t = this.ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(t);
+            this.musicGain.gain.setTargetAtTime(this.muted ? 0 : 0.16, t, 0.08);
+        }
+        if (!this.muted) {
+            this.ensureAudioContext();
+        }
         this._saveMuted();
         this.syncMuteUI();
         return this.muted;
+    }
+
+    /**
+     * Gentle atmospheric procedural space soundtrack:
+     * warm evolving cosmic synth pads, soft sub-bass hum,
+     * and occasional distant crystalline chimes.
+     */
+    startAmbientMusic() {
+        if (this.musicStarted || !this.ctx || !this.musicGain) return;
+        this.musicStarted = true;
+
+        // Lush cosmic chord progression (Cmaj9 -> Am9 -> Fmaj7 -> G6)
+        const chords = [
+            [130.81, 196.00, 246.94, 293.66], // C3 G3 B3 D4
+            [110.00, 164.81, 246.94, 261.63], // A2 E3 B3 C4
+            [87.31,  174.61, 220.00, 261.63], // F2 F3 A3 C4
+            [98.00,  196.00, 246.94, 329.63]  // G2 G3 B3 E4
+        ];
+
+        const playPadCycle = () => {
+            if (!this.ctx || !this.musicGain) return;
+            if (!this.muted && this.ctx.state === 'running') {
+                const chord = chords[this._chordIndex % chords.length];
+                this._chordIndex++;
+                const t = this.ctx.currentTime;
+
+                // Soft sub-bass hum
+                const sub = this.ctx.createOscillator();
+                const subG = this.ctx.createGain();
+                sub.type = 'sine';
+                sub.frequency.setValueAtTime(chord[0] * 0.5, t);
+                subG.gain.setValueAtTime(0.0001, t);
+                subG.gain.linearRampToValueAtTime(0.18, t + 2.2);
+                subG.gain.exponentialRampToValueAtTime(0.0001, t + 6.8);
+                sub.connect(subG);
+                subG.connect(this.musicGain);
+                sub.start(t);
+                sub.stop(t + 7.0);
+
+                // Warm cosmic pad voices
+                chord.forEach((freq, idx) => {
+                    const osc = this.ctx.createOscillator();
+                    const filter = this.ctx.createBiquadFilter();
+                    const g = this.ctx.createGain();
+
+                    osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(freq, t);
+                    osc.detune.setValueAtTime((idx - 1.5) * 4, t);
+
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(900, t);
+
+                    g.gain.setValueAtTime(0.0001, t);
+                    g.gain.linearRampToValueAtTime(0.085, t + 2.4);
+                    g.gain.exponentialRampToValueAtTime(0.0001, t + 6.8);
+
+                    osc.connect(filter);
+                    filter.connect(g);
+                    g.connect(this.musicGain);
+                    osc.start(t);
+                    osc.stop(t + 7.0);
+                });
+            }
+            this._musicTimer = setTimeout(playPadCycle, 5600);
+        };
+
+        // Occasional distant crystalline chimes (C5 pentatonic)
+        const chimeNotes = [523.25, 587.33, 659.25, 783.99, 987.77, 1046.50];
+        const playChime = () => {
+            if (!this.ctx || !this.musicGain) return;
+            if (!this.muted && this.ctx.state === 'running') {
+                const t = this.ctx.currentTime;
+                const freq = chimeNotes[Math.floor(Math.random() * chimeNotes.length)];
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, t);
+                g.gain.setValueAtTime(0.0001, t);
+                g.gain.linearRampToValueAtTime(0.055, t + 0.04);
+                g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+                osc.connect(g);
+                g.connect(this.musicGain);
+                osc.start(t);
+                osc.stop(t + 2.5);
+            }
+            this._chimeTimer = setTimeout(playChime, 3400 + Math.random() * 3200);
+        };
+
+        playPadCycle();
+        this._chimeTimer = setTimeout(playChime, 1800);
     }
 
     /** Sync all mute toggle buttons across HUD and Dashboard. */
