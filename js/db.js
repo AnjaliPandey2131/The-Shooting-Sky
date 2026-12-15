@@ -19,7 +19,8 @@ import {
     limit,
     getDocs,
     startAfter,
-    increment
+    increment,
+    where
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
 import { db } from './firebase.js';
@@ -28,6 +29,7 @@ import { createFreshDailyMissions, evaluateDailyMissions, evaluateWeeklyMissions
 import { calculateRunXp, getLevelFromXp } from './progression.js';
 import { evaluateAchievements } from './achievements.js';
 import { normalizeDailyRewardState } from './rewards.js';
+import { generateFriendCode, normalizeFriendCode } from './social.js';
 
 // ── Date helpers (local YYYY-MM-DD) ───────────────────────────────────────────
 function _formatLocalDate(date) {
@@ -59,6 +61,11 @@ const _lbCollectionName = (modeKey = 'classic') => {
 };
 const leaderboardRef = (uid, modeKey = 'classic') => doc(db, _lbCollectionName(modeKey), uid);
 const leaderboardCol = (modeKey = 'classic') => collection(db, _lbCollectionName(modeKey));
+const friendProfileRef = uid => doc(db, 'friendProfiles', uid);
+const friendProfilesCol = () => collection(db, 'friendProfiles');
+const dailySeedRef = (seedKey, uid) => doc(db, 'leaderboard_daily_seed', `${seedKey}_${uid}`);
+const dailySeedCol = () => collection(db, 'leaderboard_daily_seed');
+const communityRef = () => doc(db, 'community', 'cosmic_surge_s1');
 
 // ── Create / update user profile on login ────────────────────────────────────
 /**
@@ -215,6 +222,7 @@ export async function saveGameRun(uid, runData) {
         stageWiseCoinAnalytics = [],
         gameStatus             = 'completed',
         mode                   = 'classic',
+        seedKey                = null,
         worldId                = 'earth',
         maxCombo               = 0,
         nearMissCount          = 0,
@@ -367,6 +375,7 @@ export async function saveGameRun(uid, runData) {
         // Mode-specific leaderboard bests (Time Attack & Challenge never mix with Classic)
         const isTimeAttack = mode === 'time_attack_60' || mode === 'time_attack_120';
         const isChallenge  = mode === 'challenge';
+        const isDailySeed  = mode === 'daily_seed' && Boolean(seedKey);
         let modeLbKey = 'classic';
         let modeBest  = nextBestScore;
         if (isTimeAttack) {
@@ -379,6 +388,11 @@ export async function saveGameRun(uid, runData) {
             const prevCh = data.bestChallengeScore || 0;
             modeBest = roundedScore > prevCh ? roundedScore : prevCh;
             if (roundedScore > prevCh) updates.bestChallengeScore = roundedScore;
+        } else if (isDailySeed) {
+            const prevSeedBest = data.bestDailySeedDate === seedKey ? (data.bestDailySeedScore || 0) : 0;
+            modeBest = roundedScore > prevSeedBest ? roundedScore : prevSeedBest;
+            updates.bestDailySeedDate = seedKey;
+            updates.bestDailySeedScore = modeBest;
         }
 
         tx.set(runDocRef, {
@@ -399,26 +413,50 @@ export async function saveGameRun(uid, runData) {
 
         tx.update(userRef(uid), updates);
 
-        if (recordsToLeaderboard || isTimeAttack || isChallenge) {
+        if (recordsToLeaderboard || isTimeAttack || isChallenge || isDailySeed) {
             leaderProfile = {
                 displayName:  data.displayName || 'Space Traveller',
                 bestScore:    modeBest,
-                highestStage: isTimeAttack || isChallenge ? Math.max(1, highestStageReached) : nextHighestStage,
-                modeKey:      modeLbKey
+                highestStage: (isTimeAttack || isChallenge || isDailySeed) ? Math.max(1, highestStageReached) : nextHighestStage,
+                modeKey:      modeLbKey,
+                isDailySeed,
+                seedKey,
+                classicBest:  nextBestScore,
+                classicStage: nextHighestStage,
+                level:        newLevel
             };
         }
     });
 
     // Sync public leaderboard entry (non-sensitive fields only)
     if (leaderProfile) {
-        await syncLeaderboardEntry(
-            uid,
-            leaderProfile.displayName,
-            leaderProfile.bestScore,
-            leaderProfile.highestStage,
-            leaderProfile.modeKey
-        );
+        if (leaderProfile.isDailySeed) {
+            await syncDailySeedEntry(
+                uid,
+                leaderProfile.displayName,
+                leaderProfile.bestScore,
+                leaderProfile.highestStage,
+                leaderProfile.seedKey
+            );
+        } else {
+            await syncLeaderboardEntry(
+                uid,
+                leaderProfile.displayName,
+                leaderProfile.bestScore,
+                leaderProfile.highestStage,
+                leaderProfile.modeKey
+            );
+        }
+        await syncFriendProfile(uid, {
+            displayName: leaderProfile.displayName,
+            bestScore: leaderProfile.classicBest,
+            highestStage: leaderProfile.classicStage,
+            level: leaderProfile.level
+        });
     }
+
+    // Contribute bounded coins to Global Community Challenge (non-fatal)
+    await contributeToCommunityGoal(roundedCoins);
 
     return {
         runId,
@@ -498,6 +536,125 @@ export async function unlockAndEquipAbility(uid, abilityId, cost) {
 
 export async function equipAbility(uid, abilityId) {
     await updateDoc(userRef(uid), { selectedAbility: abilityId });
+}
+
+// ── Phase 3: Friends, Daily Seed & Community Challenge ────────────────────────
+export async function syncFriendProfile(uid, { displayName, bestScore, highestStage, level }) {
+    try {
+        const friendCode = generateFriendCode(uid);
+        await setDoc(friendProfileRef(uid), {
+            uid,
+            displayName: (displayName || 'Space Traveller').slice(0, 32),
+            friendCode,
+            bestScore: Math.max(0, Math.floor(bestScore || 0)),
+            highestStage: Math.max(1, Math.min(5, Math.floor(highestStage || 1))),
+            level: Math.max(1, Math.floor(level || 1)),
+            updatedAt: serverTimestamp()
+        }, { merge: true });
+    } catch (err) {
+        console.warn('[DB] syncFriendProfile failed (non-fatal):', err.message);
+    }
+}
+
+export async function addFriendByCode(uid, rawCode) {
+    const code = normalizeFriendCode(rawCode);
+    if (!code || code.length < 5) throw new Error('Enter a valid Friend Code (e.g. SS-ABC123)');
+
+    const q = query(friendProfilesCol(), where('friendCode', '==', code), limit(1));
+    const snap = await getDocs(q);
+    if (snap.empty) {
+        throw new Error('No player found with that Friend Code.');
+    }
+
+    const target = snap.docs[0].data();
+    if (target.uid === uid) {
+        throw new Error('You cannot add yourself as a friend.');
+    }
+
+    await runTransaction(db, async tx => {
+        const uSnap = await tx.get(userRef(uid));
+        if (!uSnap.exists()) throw new Error('Profile not found');
+        const current = Array.isArray(uSnap.data().friends) ? uSnap.data().friends : [];
+        if (current.includes(target.uid)) return;
+        if (current.length >= 50) throw new Error('Friend list limit (50) reached.');
+        tx.update(userRef(uid), { friends: [...current, target.uid] });
+    });
+
+    return target;
+}
+
+export async function fetchFriendsLeaderboard(uid, friendUids = []) {
+    const ids = Array.from(new Set([uid, ...(Array.isArray(friendUids) ? friendUids : [])])).filter(Boolean);
+    const docs = await Promise.all(ids.map(id => getDoc(friendProfileRef(id))));
+    const list = docs.filter(d => d.exists()).map(d => d.data());
+    list.sort((a, b) => (b.bestScore || 0) - (a.bestScore || 0));
+    return list;
+}
+
+export async function syncDailySeedEntry(uid, displayName, bestScore, highestStage, seedKey) {
+    try {
+        await setDoc(dailySeedRef(seedKey, uid), {
+            uid,
+            displayName: (displayName || 'Space Traveller').slice(0, 32),
+            bestScore: Math.max(0, Math.floor(bestScore || 0)),
+            highestStage: Math.max(1, Math.min(5, Math.floor(highestStage || 1))),
+            seedKey,
+            updatedAt: serverTimestamp()
+        }, { merge: true });
+    } catch (err) {
+        console.warn('[DB] Daily Seed sync failed (non-fatal):', err.message);
+    }
+}
+
+export async function fetchDailySeedLeaderboard(seedKey, topN = 20) {
+    const q = query(
+        dailySeedCol(),
+        where('seedKey', '==', seedKey),
+        orderBy('bestScore', 'desc'),
+        limit(topN)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
+export async function fetchCommunityGoal() {
+    try {
+        const snap = await getDoc(communityRef());
+        if (!snap.exists()) {
+            return { totalCoins: 0, totalRuns: 0, targetCoins: 25000 };
+        }
+        const d = snap.data();
+        return {
+            totalCoins: d.totalCoins || 0,
+            totalRuns: d.totalRuns || 0,
+            targetCoins: 25000
+        };
+    } catch (err) {
+        console.warn('[DB] Community goal fetch failed:', err.message);
+        return { totalCoins: 0, totalRuns: 0, targetCoins: 25000 };
+    }
+}
+
+export async function contributeToCommunityGoal(coinsEarned) {
+    const bounded = Math.max(0, Math.min(500, Math.floor(coinsEarned || 0)));
+    try {
+        const snap = await getDoc(communityRef());
+        if (!snap.exists()) {
+            await setDoc(communityRef(), {
+                totalCoins: bounded,
+                totalRuns: 1,
+                updatedAt: serverTimestamp()
+            });
+        } else {
+            await updateDoc(communityRef(), {
+                totalCoins: increment(bounded),
+                totalRuns: increment(1),
+                updatedAt: serverTimestamp()
+            });
+        }
+    } catch (err) {
+        console.warn('[DB] Community contribution skipped:', err.message);
+    }
 }
 
 // ── Save selected world ───────────────────────────────────────────────────────

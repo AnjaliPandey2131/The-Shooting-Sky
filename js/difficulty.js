@@ -11,13 +11,14 @@ export class DifficultyManager {
         this.reset();
     }
 
-    reset() {
+    reset(rngFn = null) {
         this.survivalTime = 0;
         this.currentStageIndex = 0;
         this.spawnTimer = 0;
         this.hazards = [];
         this.warnings = [];
         this.levelJustChanged = false;
+        this.rng = typeof rngFn === 'function' ? rngFn : Math.random;
     }
 
     get currentStage() {
@@ -82,18 +83,18 @@ export class DifficultyManager {
     _pickFairSpawnX() {
         const recentTop = this.hazards.filter(h => h.y < 140);
         for (let attempt = 0; attempt < 5; attempt++) {
-            const x = Math.random() * (CONFIG.CANVAS_WIDTH - 60) + 30;
+            const x = this.rng() * (CONFIG.CANVAS_WIDTH - 60) + 30;
             const tooClose = recentTop.some(h => Math.abs(h.x - x) < 55);
             if (!tooClose) return x;
         }
-        return Math.random() * (CONFIG.CANVAS_WIDTH - 60) + 30;
+        return this.rng() * (CONFIG.CANVAS_WIDTH - 60) + 30;
     }
 
     spawnRandomHazard(worldId = 'earth') {
         const allowedTypes = this.currentStage.TYPES;
-        let chosenType = allowedTypes[Math.floor(Math.random() * allowedTypes.length)];
-        if (worldId === 'abyss' && Math.random() < 0.55) {
-            chosenType = Math.random() < 0.55 ? 'JELLYFISH' : 'MINE';
+        let chosenType = allowedTypes[Math.floor(this.rng() * allowedTypes.length)];
+        if (worldId === 'abyss' && this.rng() < 0.55) {
+            chosenType = this.rng() < 0.55 ? 'JELLYFISH' : 'MINE';
         }
         const spawnX = this._pickFairSpawnX();
 

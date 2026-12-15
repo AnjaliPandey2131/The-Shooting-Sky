@@ -56,6 +56,18 @@ export const GAME_MODES = [
         allowShields: false,
         scoreMult: 1.6,
         recordsToLeaderboard: false
+    },
+    {
+        id: 'daily_seed',
+        name: 'Daily Seed',
+        badge: 'TODAY SEED',
+        desc: 'Deterministic daily pattern — same hazards for every player!',
+        duration: 0,
+        energyDrainMult: 1.0,
+        hazardSpeedMult: 1.05,
+        allowShields: true,
+        scoreMult: 1.2,
+        recordsToLeaderboard: false
     }
 ];
 

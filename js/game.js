@@ -36,6 +36,8 @@ import { loadSettings, saveSettings, applySettingsToDOM } from './settings.js';
 import { FloatingText } from './coins.js';
 import { ArtifactManager } from './artifacts.js';
 import { getAbilityById, getSavedAbilityId } from './abilities.js';
+import { GhostManager, loadLocalBestGhost, saveLocalBestGhost } from './ghost.js';
+import { createSeededRng, getTodaySeedKey } from './seed.js';
 
 export const GAME_STATE = {
     MENU: 0,
@@ -73,6 +75,7 @@ export class GameEngine {
         this.gems = new GemManager();
         this.boss = new BossManager();
         this.artifacts = new ArtifactManager();
+        this.ghost = new GhostManager();
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
         this.settings = loadSettings();
@@ -563,7 +566,9 @@ export class GameEngine {
         this.player.reset();
         this.platform.reset();
         this.floatingPlatforms.reset();
-        this.difficulty.reset();
+        const seedRng = this.activeMode.id === 'daily_seed' ? createSeededRng(getTodaySeedKey()) : null;
+        this.difficulty.reset(seedRng);
+        this.ghost.reset(opts.rivalGhost || loadLocalBestGhost());
         this.coins.reset();
         this.rageBait.reset(sound);
         this.powerUps.reset();
@@ -758,6 +763,9 @@ export class GameEngine {
             const collectedArtifactId = this.artifacts.collectedThisRun || null;
             const worldCompletedThisRun = this.difficulty.survivalTime >= 60 || bossesDefeated > 0;
 
+            if (this.activeMode.id === 'daily_seed') {
+                // Daily Seed runs attach today's seedKey
+            }
             this._lastRunPayload = {
                 score:               finalScore,
                 coinsCollected:      totalCoins,
@@ -769,6 +777,7 @@ export class GameEngine {
                 stageWiseCoinAnalytics: intervalCoins,
                 gameStatus:          'completed',
                 mode:                modeId,
+                seedKey:             modeId === 'daily_seed' ? getTodaySeedKey() : null,
                 worldId,
                 maxCombo,
                 nearMissCount,
@@ -791,6 +800,9 @@ export class GameEngine {
             const res = await saveGameRun(user.uid, runData);
             const { isNewBest, xpEarned, leveledUp, newLevel, newlyUnlockedAchievements } = res;
             this._runSaved = true;
+            if (isNewBest || !loadLocalBestGhost()) {
+                saveLocalBestGhost(this.ghost.exportGhost('PB GHOST'));
+            }
             if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.add('hidden');
 
             // Update Game Over extra info with XP, Level Up, and unlocked Achievements
@@ -927,6 +939,7 @@ export class GameEngine {
             this.spaceBackground.setWindForce(windForce);
 
             this.energy.update(dt);
+            this.ghost.update(dt, this.difficulty.survivalTime, this.player);
             if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
             if (this.dashActiveTimer > 0) {
                 this.dashActiveTimer = Math.max(0, this.dashActiveTimer - dt);
@@ -1202,6 +1215,9 @@ export class GameEngine {
         this.difficulty.draw(this.ctx);
 
         if (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.MENU) {
+            if (this.state === GAME_STATE.PLAYING) {
+                this.ghost.draw(this.ctx);
+            }
             const shieldActive = (this.state === GAME_STATE.PLAYING) && this.energy.shieldActive;
             this.player.draw(this.ctx, this.energy, shieldActive, this.activeSkinId);
         }

@@ -5,7 +5,7 @@
    ------------------------------------------------------------- */
 
 import { signOutUser }                from './auth.js';
-import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntry, saveSelectedWorld, unlockAndEquipSkin, equipSkin, unlockAndEquipAbility, equipAbility, claimDailyReward, updatePlayerDisplayName } from './db.js';
+import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntry, saveSelectedWorld, unlockAndEquipSkin, equipSkin, unlockAndEquipAbility, equipAbility, claimDailyReward, updatePlayerDisplayName, syncFriendProfile, addFriendByCode, fetchFriendsLeaderboard, fetchDailySeedLeaderboard, fetchCommunityGoal } from './db.js';
 import { toggleTheme, getTheme }      from './theme.js';
 import { sound }                      from './audio.js';
 import { WORLDS, isWorldUnlocked, getSavedWorldId, saveLocalWorldId } from './worlds.js';
@@ -17,6 +17,8 @@ import { getLevelFromXp } from './progression.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { DAILY_REWARDS, normalizeDailyRewardState } from './rewards.js';
 import { getArtifactForWorld } from './artifacts.js';
+import { generateFriendCode } from './social.js';
+import { getTodaySeedKey } from './seed.js';
 import { resetTutorial } from './tutorial.js';
 import { attachAmbientSpace } from './ambientSpace.js';
 
@@ -236,6 +238,18 @@ function _build() {
                         <button class="lb-mode-pill active" data-lb-mode="classic" type="button">Classic</button>
                         <button class="lb-mode-pill" data-lb-mode="time_attack" type="button">Time Attack</button>
                         <button class="lb-mode-pill" data-lb-mode="challenge" type="button">Challenge</button>
+                        <button class="lb-mode-pill" data-lb-mode="daily_seed" type="button">Daily Seed</button>
+                        <button class="lb-mode-pill" data-lb-mode="friends" type="button">Friends</button>
+                    </div>
+                    <div id="dash-friends-bar" class="friends-bar glass-panel hidden">
+                        <div class="friends-code-row">
+                            <span>Your Code: <strong id="dash-my-friend-code">SS-XXXXXX</strong></span>
+                        </div>
+                        <div class="friends-add-row">
+                            <input id="friend-code-input" type="text" maxlength="12" placeholder="Enter Friend Code (SS-...)">
+                            <button id="add-friend-btn" class="primary-btn claim-reward-btn" type="button">Add Friend</button>
+                        </div>
+                        <div id="friend-add-msg" class="friend-add-msg"></div>
                     </div>
                     <div id="dash-leaderboard-list" class="leaderboard-list">
                         <div class="history-loading">Loading…</div>
@@ -255,6 +269,20 @@ function _build() {
                     <div class="seasonal-banner glass-panel">
                         <div class="seasonal-title">${SEASONAL_EVENT.name}</div>
                         <div class="seasonal-sub">${SEASONAL_EVENT.subtitle}</div>
+                    </div>
+
+                    <!-- Global Community Challenge -->
+                    <div id="dash-community-card" class="community-card glass-panel" style="margin-top:10px;">
+                        <div class="mission-top">
+                            <span class="mission-title">Community Challenge: Collect 25,000 Coins</span>
+                            <span id="dash-community-runs" class="mission-reward">0 Runs</span>
+                        </div>
+                        <div class="mission-bar-row">
+                            <div class="mission-bar-outer">
+                                <div id="dash-community-fill" class="mission-bar-fill" style="width:0%"></div>
+                            </div>
+                            <span id="dash-community-count" class="mission-count">0 / 25,000</span>
+                        </div>
                     </div>
 
                     <div class="dash-heading-row" style="margin-top:14px;">
@@ -408,8 +436,30 @@ function _bindDashEvents() {
             document.querySelectorAll('#dash-lb-mode-tabs .lb-mode-pill').forEach(b => {
                 b.classList.toggle('active', b === btn);
             });
+            document.getElementById('dash-friends-bar')?.classList.toggle('hidden', _lbMode !== 'friends');
             _loadLeaderboard();
         });
+    });
+
+    document.getElementById('add-friend-btn')?.addEventListener('click', async () => {
+        const input = document.getElementById('friend-code-input');
+        const msgEl = document.getElementById('friend-add-msg');
+        if (!input || !_user) return;
+        const raw = input.value.trim();
+        if (!raw) return;
+        try {
+            if (msgEl) msgEl.textContent = 'Adding…';
+            const friend = await addFriendByCode(_user.uid, raw);
+            if (_cachedProfile) {
+                const list = Array.isArray(_cachedProfile.friends) ? _cachedProfile.friends : [];
+                if (!list.includes(friend.uid)) _cachedProfile.friends = [...list, friend.uid];
+            }
+            input.value = '';
+            if (msgEl) msgEl.textContent = `Added ${friend.displayName}!`;
+            _loadLeaderboard();
+        } catch (err) {
+            if (msgEl) msgEl.textContent = err.message;
+        }
     });
 
     document.getElementById('dash-guide-btn')?.addEventListener('click', () => {
@@ -589,6 +639,20 @@ async function _loadAndRender() {
         _renderAchievements(profile);
         _renderArmory(profile);
         _renderAbilities(profile);
+        _renderCommunityGoal();
+
+        const myCodeEl = document.getElementById('dash-my-friend-code');
+        if (myCodeEl && _user) myCodeEl.textContent = generateFriendCode(_user.uid);
+
+        // Keep friend profile discoverable by Friend Code
+        if (_user) {
+            syncFriendProfile(_user.uid, {
+                displayName: profile.displayName || _user.displayName,
+                bestScore: profile.bestScore || 0,
+                highestStage: profile.highestStage || 1,
+                level: lvl.level
+            });
+        }
 
         const isEmpty = profile.totalGames === 0;
         document.getElementById('dash-empty-stats')?.classList.toggle('hidden', !isEmpty);
@@ -711,6 +775,20 @@ function _renderWorldSelector(profile) {
         _renderAchievements(profile);
         _renderArmory(profile);
         _renderAbilities(profile);
+        _renderCommunityGoal();
+
+        const myCodeEl = document.getElementById('dash-my-friend-code');
+        if (myCodeEl && _user) myCodeEl.textContent = generateFriendCode(_user.uid);
+
+        // Keep friend profile discoverable by Friend Code
+        if (_user) {
+            syncFriendProfile(_user.uid, {
+                displayName: profile.displayName || _user.displayName,
+                bestScore: profile.bestScore || 0,
+                highestStage: profile.highestStage || 1,
+                level: lvl.level
+            });
+        }
             });
         }
 
@@ -864,23 +942,34 @@ function _renderArmory(profile) {
     });
 }
 
-// ── Load Top 20 Leaderboard (Per Mode) ────────────────────────────────────────
+// ── Load Top 20 Leaderboard (Per Mode / Daily Seed / Friends) ─────────────────
 async function _loadLeaderboard() {
     const list = document.getElementById('dash-leaderboard-list');
     const heading = document.getElementById('dash-lb-heading');
     const modeLabels = {
         classic: 'Classic',
         time_attack: 'Time Attack',
-        challenge: 'Challenge'
+        challenge: 'Challenge',
+        daily_seed: `Daily Seed (${getTodaySeedKey()})`,
+        friends: 'Friends'
     };
     if (heading) {
-        heading.textContent = `Global Leaderboard — ${modeLabels[_lbMode] || 'Classic'} (Top 20)`;
+        heading.textContent = _lbMode === 'friends'
+            ? 'Friends Leaderboard'
+            : `Global Leaderboard — ${modeLabels[_lbMode] || 'Classic'} (Top 20)`;
     }
     if (!list) return;
     list.innerHTML = '<div class="history-loading">Loading leaderboard…</div>';
 
     try {
-        const entries = await fetchLeaderboard(20, _lbMode);
+        let entries = [];
+        if (_lbMode === 'friends') {
+            entries = await fetchFriendsLeaderboard(_user?.uid, _cachedProfile?.friends || []);
+        } else if (_lbMode === 'daily_seed') {
+            entries = await fetchDailySeedLeaderboard(getTodaySeedKey(), 20);
+        } else {
+            entries = await fetchLeaderboard(20, _lbMode);
+        }
         list.innerHTML = '';
 
         if (!entries.length) {
@@ -1002,6 +1091,17 @@ function _localDateKey(d = new Date()) {
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
+}
+
+async function _renderCommunityGoal() {
+    const data = await fetchCommunityGoal();
+    const fillEl = document.getElementById('dash-community-fill');
+    const countEl = document.getElementById('dash-community-count');
+    const runsEl = document.getElementById('dash-community-runs');
+    const pct = Math.min(100, Math.round((data.totalCoins / data.targetCoins) * 100));
+    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (countEl) countEl.textContent = `${data.totalCoins.toLocaleString()} / ${data.targetCoins.toLocaleString()}`;
+    if (runsEl) runsEl.textContent = `${data.totalRuns.toLocaleString()} Runs`;
 }
 
 function _renderDailyRewards(profile) {

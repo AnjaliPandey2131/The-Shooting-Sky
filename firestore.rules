@@ -60,6 +60,54 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Daily Seed Challenge Leaderboard ──────────────────────────────────
+    match /leaderboard_daily_seed/{entryId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+                            && request.resource.data.uid == request.auth.uid
+                            && request.resource.data.keys().hasAll(['uid','displayName','bestScore','highestStage','seedKey','updatedAt'])
+                            && request.resource.data.keys().hasOnly(['uid','displayName','bestScore','highestStage','seedKey','updatedAt'])
+                            && request.resource.data.displayName is string
+                            && request.resource.data.displayName.size() <= 32
+                            && request.resource.data.bestScore is int && request.resource.data.bestScore >= 0
+                            && request.resource.data.highestStage is int && request.resource.data.highestStage >= 1 && request.resource.data.highestStage <= 5
+                            && request.resource.data.seedKey is string;
+      allow delete: if false;
+    }
+
+    // ── Public Friend Profiles (no emails, lookup by friendCode) ──────────
+    match /friendProfiles/{userId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && request.resource.data.uid == request.auth.uid
+                            && request.resource.data.keys().hasAll(['uid','displayName','friendCode','bestScore','highestStage','level','updatedAt'])
+                            && request.resource.data.keys().hasOnly(['uid','displayName','friendCode','bestScore','highestStage','level','updatedAt'])
+                            && request.resource.data.displayName is string
+                            && request.resource.data.displayName.size() <= 32
+                            && request.resource.data.friendCode is string
+                            && request.resource.data.bestScore is int && request.resource.data.bestScore >= 0
+                            && request.resource.data.highestStage is int && request.resource.data.highestStage >= 1 && request.resource.data.highestStage <= 5
+                            && request.resource.data.level is int && request.resource.data.level >= 1;
+      allow delete: if false;
+    }
+
+    // ── Global Community Challenge (bounded contributions) ────────────────
+    match /community/{eventId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.totalCoins is int
+                    && request.resource.data.totalCoins >= 0 && request.resource.data.totalCoins <= 500
+                    && request.resource.data.totalRuns is int && request.resource.data.totalRuns == 1;
+      allow update: if request.auth != null
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalCoins','totalRuns','updatedAt'])
+                    && request.resource.data.totalCoins is int
+                    && request.resource.data.totalCoins >= resource.data.totalCoins
+                    && request.resource.data.totalCoins <= resource.data.totalCoins + 500
+                    && request.resource.data.totalRuns == resource.data.totalRuns + 1;
+      allow delete: if false;
+    }
+
     // ── Reject everything else ─────────────────────────────────────────────
     match /{document=**} {
       allow read, write: if false;
@@ -97,7 +145,9 @@ service cloud.firestore {
           && (!d.keys().hasAny(['collectedArtifacts']) || d.collectedArtifacts is list)
           && (!d.keys().hasAny(['completedWorlds']) || d.completedWorlds is list)
           && (!d.keys().hasAny(['unlockedAbilities']) || d.unlockedAbilities is list)
-          && (!d.keys().hasAny(['selectedAbility']) || d.selectedAbility is string);
+          && (!d.keys().hasAny(['selectedAbility']) || d.selectedAbility is string)
+          && (!d.keys().hasAny(['friendCode']) || d.friendCode is string)
+          && (!d.keys().hasAny(['friends']) || (d.friends is list && d.friends.size() <= 50));
     }
 
     function _validProfileUpdate() {
@@ -113,7 +163,8 @@ service cloud.firestore {
                      'bestTimeAttackScore','bestChallengeScore',
                      'xp','level','unlockedAchievements','dailyRewardState',
                      'weeklyMissions','collectedArtifacts','completedWorlds',
-                     'unlockedAbilities','selectedAbility'];
+                     'unlockedAbilities','selectedAbility',
+                     'friendCode','friends','bestDailySeedScore','bestDailySeedDate'];
       return request.resource.data.diff(resource.data).affectedKeys()
                                   .hasOnly(allowed)
           && (!request.resource.data.keys().hasAny(['totalGems'])

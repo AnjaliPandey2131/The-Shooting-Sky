@@ -247,6 +247,14 @@ vercel --prod
 - Updated `main.js`, `game.js`, `index.html`, `style.css`.
 - **All original game mechanics, physics, hazards, coins, energy, shield, and Rage Bait Coin are fully preserved.**
 
+**v2.0 — Shooting Stars 2.0 Upgrade**
+- **Game Modes:** Classic Survival, Time Attack (60s / 120s), Challenge Mode (No Shield), and Daily Seed Challenge (deterministic Mulberry32 daily PRNG).
+- **Gameplay & Worlds:** Near-Miss Combo system (`PERFECT DODGE! COMBO xN`), reusable Boss Encounter framework, and **Abyss Ocean** world (telegraphed currents, Electric Jellyfish, Underwater Mines, Abyssal Leviathan boss).
+- **Progression & Retention:** XP & Player Levels, 12 Achievements, 7-Day Daily Reward Calendar, Weekly Missions, Seasonal Cosmic Surge Event, Hidden World Artifacts, and 3 Character Abilities (`Starlight Dash`, `Aegis Reserve`, `Magnet Aura`).
+- **Social & Competitive:** Mode-separated Top 20 Leaderboards, Friend Codes & Friends Leaderboard, Ghost Rival playback, and Global Community Challenge.
+- **Accessibility & Mobile:** Touch control layouts/sizes/opacity, Haptics toggle, Reduced Motion, Performance Mode, `WASD` + Arrow keys, and auto-pause on tab/app background.
+- **Security & Anti-Cheat Note:** `firestore.rules` enforces owner-only writes, schema/type validation, immutable `gameRuns`, and bounded community contributions. Because gameplay runs client-side in the browser, full competitive anti-cheat (verifying score plausibility, replay verification, and server-authoritative reward grants) would require a trusted backend such as Firebase Cloud Functions.
+
 **v1.x — Original Game**
 - Canvas-rendered stickman survival arcade.
 - Energy system, shield milestones, moving platforms.

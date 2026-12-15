@@ -3935,3 +3935,52 @@ body.reduced-motion *::after {
         grid-template-columns: 1fr;
     }
 }
+
+
+/* ============================================================================
+   PHASE 3 — FRIENDS BAR & COMMUNITY CHALLENGE
+   ============================================================================ */
+
+.friends-bar {
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.friends-code-row {
+    font-size: 0.76rem;
+    opacity: 0.9;
+}
+.friends-code-row strong {
+    font-family: 'Orbitron', sans-serif;
+    color: #38bdf8;
+    letter-spacing: 0.06em;
+}
+.friends-add-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.friends-add-row input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.65);
+    color: #f8fafc;
+    font-size: 0.78rem;
+}
+[data-theme="light"] .friends-add-row input {
+    background: #ffffff;
+    color: #0f172a;
+}
+.friend-add-msg {
+    font-size: 0.72rem;
+    min-height: 14px;
+    color: #34d399;
+}
+.community-card {
+    padding: 10px 14px;
+}
