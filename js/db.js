@@ -24,7 +24,10 @@ import {
 
 import { db } from './firebase.js';
 import { computeUnlockedWorlds } from './worlds.js';
-import { createFreshDailyMissions, evaluateDailyMissions } from './missions.js';
+import { createFreshDailyMissions, evaluateDailyMissions, evaluateWeeklyMissions, getIsoWeekKey, SEASONAL_EVENT } from './missions.js';
+import { calculateRunXp, getLevelFromXp } from './progression.js';
+import { evaluateAchievements } from './achievements.js';
+import { normalizeDailyRewardState } from './rewards.js';
 
 // ── Date helpers (local YYYY-MM-DD) ───────────────────────────────────────────
 function _formatLocalDate(date) {
@@ -212,9 +215,12 @@ export async function saveGameRun(uid, runData) {
         stageWiseCoinAnalytics = [],
         gameStatus             = 'completed',
         mode                   = 'classic',
+        worldId                = 'earth',
         maxCombo               = 0,
         nearMissCount          = 0,
         bossesDefeated         = 0,
+        collectedArtifactId    = null,
+        worldCompleted         = false,
         recordsToLeaderboard   = true
     } = runData;
 
@@ -233,6 +239,10 @@ export async function saveGameRun(uid, runData) {
     let isNewBest = false;
     let bonusCoinsEarned = 0;
     let nextMissionsState = null;
+    let xpEarned = 0;
+    let leveledUp = false;
+    let newLevel = 1;
+    let newlyUnlockedAchievements = [];
 
     // Atomically write gameRuns/{runId} AND update summary statistics
     let leaderProfile = null;
@@ -251,11 +261,15 @@ export async function saveGameRun(uid, runData) {
             { coinsCollected: roundedCoins, survivalTime: roundedTime }
         );
         nextMissionsState = missionEval.nextMissionsState;
-        bonusCoinsEarned = missionEval.bonusCoinsEarned;
+        const weeklyEval = evaluateWeeklyMissions(
+            data.weeklyMissions,
+            getIsoWeekKey(),
+            { coinsCollected: roundedCoins, nearMissCount: roundedNearMiss }
+        );
 
         const nextBestScore    = newBest ? roundedScore : (data.bestScore || 0);
-        const nextTotalCoins   = (data.totalCoins || 0) + roundedCoins + bonusCoinsEarned;
-        const nextTotalGems    = Math.max(0, (data.totalGems || 0) + roundedGemDelta);
+        const baseTotalCoins   = (data.totalCoins || 0) + roundedCoins + missionEval.bonusCoinsEarned + weeklyEval.bonusCoinsEarned;
+        const baseTotalGems    = Math.max(0, (data.totalGems || 0) + roundedGemDelta + weeklyEval.bonusGemsEarned);
         const nextHighestStage = highestStageReached > (data.highestStage || 0)
             ? highestStageReached
             : (data.highestStage || 1);
@@ -270,23 +284,77 @@ export async function saveGameRun(uid, runData) {
             nextStreak = 1;
         }
         const nextBestStreak = Math.max(data.bestStreak || 0, nextStreak);
+
+        // ── XP & Level ──
+        const prevLevel = getLevelFromXp(data.xp || 0).level;
+        xpEarned = Math.round(calculateRunXp({
+            score: roundedScore,
+            survivalTime: roundedTime,
+            coinsCollected: roundedCoins,
+            nearMissCount: roundedNearMiss,
+            bossesDefeated: roundedBosses
+        }) * SEASONAL_EVENT.xpMult);
+        const nextXp = (data.xp || 0) + xpEarned;
+        newLevel = getLevelFromXp(nextXp).level;
+        leveledUp = newLevel > prevLevel;
+
+        // ── Achievements ──
+        const nextNearMissTotal = (data.totalNearMisses || 0) + roundedNearMiss;
+        const nextBestCombo = Math.max(data.bestCombo || 0, roundedCombo);
+        const nextBossTotal = (data.bossesDefeated || 0) + roundedBosses;
+        const achEval = evaluateAchievements(
+            data.unlockedAchievements,
+            {
+                totalGames: (data.totalGames || 0) + 1,
+                bestScore: nextBestScore,
+                totalCoins: baseTotalCoins,
+                bestCombo: nextBestCombo,
+                totalNearMisses: nextNearMissTotal,
+                bossesDefeated: nextBossTotal,
+                bestStreak: nextBestStreak
+            },
+            {
+                score: roundedScore,
+                survivalTime: roundedTime,
+                maxCombo: roundedCombo,
+                bossesDefeated: roundedBosses,
+                worldId,
+                mode
+            }
+        );
+        newlyUnlockedAchievements = achEval.newlyUnlocked;
+
+        const nextTotalCoins = baseTotalCoins + achEval.bonusCoins;
+        const nextTotalGems  = baseTotalGems + achEval.bonusGems;
+        bonusCoinsEarned = missionEval.bonusCoinsEarned + weeklyEval.bonusCoinsEarned + achEval.bonusCoins;
+
         const nextUnlockedWorlds = computeUnlockedWorlds(nextBestScore, nextTotalCoins, data.unlockedWorlds);
+        const nextArtifacts = new Set(Array.isArray(data.collectedArtifacts) ? data.collectedArtifacts : []);
+        if (collectedArtifactId) nextArtifacts.add(worldId);
+        const nextCompletedWorlds = new Set(Array.isArray(data.completedWorlds) ? data.completedWorlds : []);
+        if (worldCompleted) nextCompletedWorlds.add(worldId);
 
         const updates = {
-            previousScore:     roundedScore,
-            totalGames:        (data.totalGames     || 0) + 1,
-            totalCoins:        nextTotalCoins,
-            totalGems:         nextTotalGems,
-            totalSurvivalTime: (data.totalSurvivalTime || 0) + roundedTime,
-            lastPlayedAt:      serverTimestamp(),
-            currentStreak:     nextStreak,
-            bestStreak:        nextBestStreak,
-            lastPlayedDate:    today,
-            unlockedWorlds:    nextUnlockedWorlds,
-            dailyMissions:     nextMissionsState,
-            totalNearMisses:   (data.totalNearMisses || 0) + roundedNearMiss,
-            bestCombo:         Math.max(data.bestCombo || 0, roundedCombo),
-            bossesDefeated:    (data.bossesDefeated || 0) + roundedBosses
+            previousScore:        roundedScore,
+            totalGames:           (data.totalGames     || 0) + 1,
+            totalCoins:           nextTotalCoins,
+            totalGems:            nextTotalGems,
+            totalSurvivalTime:    (data.totalSurvivalTime || 0) + roundedTime,
+            lastPlayedAt:         serverTimestamp(),
+            currentStreak:        nextStreak,
+            bestStreak:           nextBestStreak,
+            lastPlayedDate:       today,
+            unlockedWorlds:       nextUnlockedWorlds,
+            dailyMissions:        nextMissionsState,
+            weeklyMissions:       weeklyEval.nextWeeklyState,
+            xp:                   nextXp,
+            level:                newLevel,
+            unlockedAchievements: achEval.unlockedAchievements,
+            collectedArtifacts:   Array.from(nextArtifacts),
+            completedWorlds:      Array.from(nextCompletedWorlds),
+            totalNearMisses:      nextNearMissTotal,
+            bestCombo:            nextBestCombo,
+            bossesDefeated:       nextBossTotal
         };
 
         if (newBest) {
@@ -352,7 +420,84 @@ export async function saveGameRun(uid, runData) {
         );
     }
 
-    return { runId, isNewBest, bonusCoinsEarned, nextMissionsState };
+    return {
+        runId,
+        isNewBest,
+        bonusCoinsEarned,
+        nextMissionsState,
+        xpEarned,
+        leveledUp,
+        newLevel,
+        newlyUnlockedAchievements
+    };
+}
+
+// ── Claim 7-Day Daily Reward (idempotent per local YYYY-MM-DD) ────────────────
+export async function claimDailyReward(uid) {
+    return runTransaction(db, async tx => {
+        const snap = await tx.get(userRef(uid));
+        if (!snap.exists()) throw new Error('Profile not found');
+
+        const data = snap.data();
+        const { today, yesterday } = _getTodayAndYesterday();
+        const state = normalizeDailyRewardState(data.dailyRewardState, today, yesterday);
+
+        if (state.claimedToday) {
+            throw new Error('Already claimed today');
+        }
+
+        const nextTotalCoins = (data.totalCoins || 0) + state.reward.coins;
+        const nextTotalGems  = (data.totalGems || 0) + state.reward.gems;
+        const nextRewardState = {
+            streakDay: state.nextDay,
+            lastClaimDate: today
+        };
+
+        tx.update(userRef(uid), {
+            totalCoins: nextTotalCoins,
+            totalGems: nextTotalGems,
+            dailyRewardState: nextRewardState
+        });
+
+        return {
+            claimedDay: state.nextDay,
+            reward: state.reward,
+            totalCoins: nextTotalCoins,
+            totalGems: nextTotalGems,
+            dailyRewardState: nextRewardState
+        };
+    });
+}
+
+// ── Unlock & equip Character Ability (Armory) ─────────────────────────────────
+export async function unlockAndEquipAbility(uid, abilityId, cost) {
+    return runTransaction(db, async tx => {
+        const snap = await tx.get(userRef(uid));
+        if (!snap.exists()) throw new Error('Profile not found');
+
+        const data = snap.data();
+        const unlocked = new Set(Array.isArray(data.unlockedAbilities) ? data.unlockedAbilities : ['dash']);
+        let totalCoins = data.totalCoins || 0;
+
+        if (!unlocked.has(abilityId)) {
+            if (totalCoins < cost) throw new Error('Not enough coins');
+            totalCoins -= cost;
+            unlocked.add(abilityId);
+        }
+
+        const nextUnlocked = Array.from(unlocked);
+        tx.update(userRef(uid), {
+            totalCoins,
+            unlockedAbilities: nextUnlocked,
+            selectedAbility: abilityId
+        });
+
+        return { totalCoins, unlockedAbilities: nextUnlocked, selectedAbility: abilityId };
+    });
+}
+
+export async function equipAbility(uid, abilityId) {
+    await updateDoc(userRef(uid), { selectedAbility: abilityId });
 }
 
 // ── Save selected world ───────────────────────────────────────────────────────

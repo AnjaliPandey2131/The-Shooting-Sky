@@ -10,7 +10,8 @@ import { migrateLocalScore }                       from './db.js';
 import { showLoginScreen, hideLoginScreen }        from './login.js';
 import { showDashboard, hideDashboard,
          setStartGameCallback, refreshDashboardAfterGame,
-         getActiveWorldId, getActiveModeId, getActiveStreak, getActiveGems, getActiveSkinId } from './dashboard.js';
+         getActiveWorldId, getActiveModeId, getActiveStreak, getActiveGems, getActiveSkinId,
+         getActiveAbilityId, getOwnedArtifacts } from './dashboard.js';
 import { GameEngine }                              from './game.js';
 import { CONFIG }                                  from './config.js';
 import { initTheme }                               from './theme.js';
@@ -97,12 +98,14 @@ function _startGame(extraOpts = {}) {
     }
     // Launch directly into gameplay for a streamlined flow
     _gameEngine.startGame({
-        worldId:       getActiveWorldId(),
-        modeId:        getActiveModeId(),
-        currentStreak: getActiveStreak(),
-        totalGems:     getActiveGems(),
-        skinId:        getActiveSkinId(),
-        forceTutorial: Boolean(extraOpts?.forceTutorial)
+        worldId:        getActiveWorldId(),
+        modeId:         getActiveModeId(),
+        currentStreak:  getActiveStreak(),
+        totalGems:      getActiveGems(),
+        skinId:         getActiveSkinId(),
+        abilityId:      getActiveAbilityId(),
+        ownedArtifacts: getOwnedArtifacts(),
+        forceTutorial:  Boolean(extraOpts?.forceTutorial)
     });
 }
 

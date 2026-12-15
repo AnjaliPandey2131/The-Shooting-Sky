@@ -34,6 +34,8 @@ import { BossManager } from './boss.js';
 import { getModeById, getSavedModeId } from './modes.js';
 import { loadSettings, saveSettings, applySettingsToDOM } from './settings.js';
 import { FloatingText } from './coins.js';
+import { ArtifactManager } from './artifacts.js';
+import { getAbilityById, getSavedAbilityId } from './abilities.js';
 
 export const GAME_STATE = {
     MENU: 0,
@@ -70,6 +72,7 @@ export class GameEngine {
         this.powerUps = new PowerUpManager();
         this.gems = new GemManager();
         this.boss = new BossManager();
+        this.artifacts = new ArtifactManager();
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
         this.settings = loadSettings();
@@ -79,6 +82,10 @@ export class GameEngine {
         this.activeWorld = getWorldById(getSavedWorldId());
         this.activeMode = getModeById(getSavedModeId());
         this.activeSkinId = getSavedSkinId();
+        this.activeAbilityId = getSavedAbilityId();
+        this.ownedArtifacts = [];
+        this.dashCooldown = 0;
+        this.dashActiveTimer = 0;
         this.streakBonusMult = 1.0;
         this.windTimer = 0;
         this.timeAttackRemaining = null;
@@ -192,6 +199,9 @@ export class GameEngine {
                 if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
                 if (e.code === 'ArrowUp'    || e.code === 'KeyW') this.keys.jump  = true;
                 if (e.code === 'ArrowDown'  || e.code === 'KeyS') this.keys.down  = true;
+                if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
+                    this._triggerDashAbility();
+                }
             }
         });
 
@@ -274,6 +284,29 @@ export class GameEngine {
                 this._persistRun(this._lastRunPayload);
             }
         });
+
+        document.getElementById('touch-ability')?.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            if (this.state === GAME_STATE.PLAYING && !this.isPaused && !this.tutorialPaused) {
+                this._triggerDashAbility();
+            }
+        }, { passive: false });
+    }
+
+    _triggerDashAbility() {
+        if (this.activeAbilityId !== 'dash') return;
+        if (this.dashCooldown > 0 || this.dashActiveTimer > 0) return;
+        const ab = getAbilityById('dash');
+        this.dashCooldown = ab.cooldown;
+        this.dashActiveTimer = ab.activeDuration;
+        sound.playJump();
+        this.particles.createExplosion(
+            this.player.x + this.player.width / 2,
+            this.player.y + this.player.height / 2,
+            '#38bdf8',
+            12,
+            1.1
+        );
     }
 
     _bindSettingsControls() {
@@ -502,6 +535,10 @@ export class GameEngine {
         this.activeWorld = getWorldById(opts.worldId || getSavedWorldId());
         this.activeMode = getModeById(opts.modeId || getSavedModeId());
         this.activeSkinId = opts.skinId || getSavedSkinId();
+        this.activeAbilityId = opts.abilityId || getSavedAbilityId();
+        this.ownedArtifacts = Array.isArray(opts.ownedArtifacts) ? opts.ownedArtifacts : [];
+        this.dashCooldown = 0;
+        this.dashActiveTimer = 0;
         this.streakBonusMult = (opts.currentStreak || 0) >= 3 ? 1.10 : 1.0;
         this.windTimer = 0;
         this.timeAttackRemaining = this.activeMode.duration > 0 ? this.activeMode.duration : null;
@@ -532,6 +569,7 @@ export class GameEngine {
         this.powerUps.reset();
         this.gems.reset();
         this.boss.reset();
+        this.artifacts.reset();
         this.availableGems = Math.max(0, Math.floor(opts.totalGems || 0));
         this.gemsSpentThisRun = 0;
         this.revivesUsed = 0;
@@ -547,6 +585,13 @@ export class GameEngine {
             energyDrainMult: this.activeMode.energyDrainMult,
             allowShields: this.activeMode.allowShields
         });
+        if (this.activeAbilityId === 'aegis' && this.activeMode.allowShields) {
+            this.energy.shieldCharges = 1;
+        }
+        const touchAbBtn = document.getElementById('touch-ability');
+        if (touchAbBtn) {
+            touchAbBtn.classList.toggle('hidden', this.activeAbilityId !== 'dash');
+        }
         this.tutorialPaused = false;
         this.tutorial.start(Boolean(opts.forceTutorial));
         this._clearTouchInputs();
@@ -709,6 +754,10 @@ export class GameEngine {
 
         // ── Firebase: save run once ───────────────────────────────────────────
         if (!this._runSaved) {
+            const worldId = this.activeWorld.id;
+            const collectedArtifactId = this.artifacts.collectedThisRun || null;
+            const worldCompletedThisRun = this.difficulty.survivalTime >= 60 || bossesDefeated > 0;
+
             this._lastRunPayload = {
                 score:               finalScore,
                 coinsCollected:      totalCoins,
@@ -720,9 +769,12 @@ export class GameEngine {
                 stageWiseCoinAnalytics: intervalCoins,
                 gameStatus:          'completed',
                 mode:                modeId,
+                worldId,
                 maxCombo,
                 nearMissCount,
                 bossesDefeated,
+                collectedArtifactId,
+                worldCompleted:      worldCompletedThisRun,
                 recordsToLeaderboard
             };
             this._persistRun(this._lastRunPayload);
@@ -736,9 +788,22 @@ export class GameEngine {
             const user = getCurrentUser();
             if (!user) return; // No authenticated user; skip silently
 
-            const { isNewBest } = await saveGameRun(user.uid, runData);
+            const res = await saveGameRun(user.uid, runData);
+            const { isNewBest, xpEarned, leveledUp, newLevel, newlyUnlockedAchievements } = res;
             this._runSaved = true;
             if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.add('hidden');
+
+            // Update Game Over extra info with XP, Level Up, and unlocked Achievements
+            if (this.ui.goExtraInfo) {
+                const extraParts = [];
+                if (this.ui.goExtraInfo.textContent) extraParts.push(this.ui.goExtraInfo.textContent);
+                if (xpEarned > 0) extraParts.push(`+${xpEarned} XP`);
+                if (leveledUp) extraParts.push(`LEVEL UP → Lv.${newLevel}!`);
+                if (newlyUnlockedAchievements?.length) {
+                    extraParts.push(`Unlocked: ${newlyUnlockedAchievements.map(a => a.title).join(', ')}`);
+                }
+                this.ui.goExtraInfo.textContent = extraParts.join('  •  ');
+            }
 
             // Update the HUD "BEST" value if we set a new record
             if (isNewBest) {
@@ -862,6 +927,12 @@ export class GameEngine {
             this.spaceBackground.setWindForce(windForce);
 
             this.energy.update(dt);
+            if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+            if (this.dashActiveTimer > 0) {
+                this.dashActiveTimer = Math.max(0, this.dashActiveTimer - dt);
+                const dir = this.player.facingRight ? 1 : -1;
+                this.player.x = Math.max(20, Math.min(CONFIG.CANVAS_WIDTH - this.player.width - 20, this.player.x + dir * 560 * dt));
+            }
             this.player.update(
                 this.keys,
                 this.platform,
@@ -900,15 +971,32 @@ export class GameEngine {
             const intervalIndex = Math.min(4, Math.floor(this.difficulty.survivalTime / 30));
             this.coins.update(dt, this.difficulty.survivalTime, this.platform, this.floatingPlatforms);
 
-            // Power-Ups & Gems update + collection + Coin Magnet pull
+            // Power-Ups, Gems & Hidden World Artifacts
             this.powerUps.update(dt, this.platform);
             this.gems.update(dt);
+            const alreadyOwnedArtifact = this.ownedArtifacts.includes(this.activeWorld.id);
+            this.artifacts.update(dt, this.difficulty.survivalTime, this.activeWorld.id, alreadyOwnedArtifact);
             const playerHitbox = this.player.getHitbox();
             this.powerUps.checkPlayerCollection(playerHitbox, sound, this.particles);
             this.gems.checkPlayerCollection(playerHitbox, sound, this.particles, () => {
                 this.availableGems++;
                 this.ui.updateGemHUD(this.availableGems);
             });
+            this.artifacts.checkPlayerCollection(playerHitbox, sound, this.particles);
+            if (this.activeAbilityId === 'magnet_aura') {
+                const px = this.player.x + this.player.width / 2;
+                const py = this.player.y + this.player.height / 2;
+                for (const c of this.coins.coins) {
+                    if (!c.alive) continue;
+                    const dx = px - c.x;
+                    const dy = py - c.y;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > 1 && dist < 85) {
+                        c.x += (dx / dist) * 165 * dt;
+                        c.y += (dy / dist) * 165 * dt;
+                    }
+                }
+            }
             this.powerUps.applyMagnetToCoins(
                 this.coins.coins,
                 this.player.x + this.player.width / 2,
@@ -1102,6 +1190,7 @@ export class GameEngine {
         if (this.state === GAME_STATE.PLAYING) {
             this.coins.draw(this.ctx);
             this.gems.draw(this.ctx);
+            this.artifacts.draw(this.ctx, this.settings?.performanceMode);
             this.powerUps.draw(this.ctx);
             this.rageBait.draw(this.ctx, this.player);
             this.boss.draw(this.ctx, this.settings?.performanceMode);

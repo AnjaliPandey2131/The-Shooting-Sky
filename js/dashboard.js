@@ -5,13 +5,18 @@
    ------------------------------------------------------------- */
 
 import { signOutUser }                from './auth.js';
-import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntry, saveSelectedWorld, unlockAndEquipSkin, equipSkin, updatePlayerDisplayName } from './db.js';
+import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntry, saveSelectedWorld, unlockAndEquipSkin, equipSkin, unlockAndEquipAbility, equipAbility, claimDailyReward, updatePlayerDisplayName } from './db.js';
 import { toggleTheme, getTheme }      from './theme.js';
 import { sound }                      from './audio.js';
 import { WORLDS, isWorldUnlocked, getSavedWorldId, saveLocalWorldId } from './worlds.js';
 import { GAME_MODES, getSavedModeId, saveLocalModeId } from './modes.js';
 import { SKINS, getSavedSkinId, saveLocalSkinId } from './skins.js';
-import { MISSION_DEFS, normalizeDailyMissions } from './missions.js';
+import { ABILITIES, getSavedAbilityId, saveLocalAbilityId } from './abilities.js';
+import { MISSION_DEFS, WEEKLY_MISSION_DEFS, SEASONAL_EVENT, getIsoWeekKey, normalizeDailyMissions, normalizeWeeklyMissions } from './missions.js';
+import { getLevelFromXp } from './progression.js';
+import { ACHIEVEMENTS } from './achievements.js';
+import { DAILY_REWARDS, normalizeDailyRewardState } from './rewards.js';
+import { getArtifactForWorld } from './artifacts.js';
 import { resetTutorial } from './tutorial.js';
 import { attachAmbientSpace } from './ambientSpace.js';
 
@@ -24,6 +29,8 @@ let _startGameCb    = null;
 let _selectedWorld  = getSavedWorldId();
 let _selectedMode   = getSavedModeId();
 let _selectedSkin   = getSavedSkinId();
+let _selectedAbility = getSavedAbilityId();
+let _ownedArtifacts = [];
 let _lbMode         = 'classic';
 let _currentStreak  = 0;
 let _totalGems      = 0;
@@ -48,6 +55,14 @@ export function getActiveGems() {
 
 export function getActiveSkinId() {
     return _selectedSkin;
+}
+
+export function getActiveAbilityId() {
+    return _selectedAbility;
+}
+
+export function getOwnedArtifacts() {
+    return _ownedArtifacts;
 }
 
 export function setStartGameCallback(cb) {
@@ -169,6 +184,17 @@ function _build() {
                         <span id="dash-streak-badge" class="streak-bonus-badge hidden">${ICONS.flame}<span>Streak Bonus +10%</span></span>
                     </div>
 
+                    <!-- Player Level & XP Progress -->
+                    <div id="dash-level-strip" class="level-strip glass-panel">
+                        <div class="level-strip-top">
+                            <span id="dash-level-title" class="level-title">Lv.1 — Cadet</span>
+                            <span id="dash-xp-text" class="level-xp-text">0 / 150 XP</span>
+                        </div>
+                        <div class="mission-bar-outer">
+                            <div id="dash-xp-fill" class="mission-bar-fill" style="width:0%"></div>
+                        </div>
+                    </div>
+
                     <!-- Mode Selector -->
                     <div class="world-selector-wrap">
                         <div class="world-selector-title">${ICONS.gamepad}<span>GAME MODE</span></div>
@@ -216,24 +242,57 @@ function _build() {
                     </div>
                 </div>
 
-                <!-- 3. Daily Missions panel (Dedicated Tab) -->
+                <!-- 3. Daily & Weekly Missions, Rewards & Achievements -->
                 <div id="dash-panel-missions" class="dash-panel">
+                    <!-- 7-Day Daily Reward Calendar -->
                     <div class="dash-heading-row">
+                        <h2 class="dash-heading">7-Day Daily Rewards</h2>
+                        <button id="dash-claim-reward-btn" class="primary-btn claim-reward-btn" type="button">Claim Reward</button>
+                    </div>
+                    <div id="dash-reward-calendar" class="reward-calendar glass-panel"></div>
+
+                    <!-- Seasonal Event Banner -->
+                    <div class="seasonal-banner glass-panel">
+                        <div class="seasonal-title">${SEASONAL_EVENT.name}</div>
+                        <div class="seasonal-sub">${SEASONAL_EVENT.subtitle}</div>
+                    </div>
+
+                    <div class="dash-heading-row" style="margin-top:14px;">
                         <h2 class="dash-heading">Daily Missions</h2>
                         <span class="missions-sub">Resets daily at midnight</span>
                     </div>
                     <div class="missions-wrap glass-panel">
                         <div id="dash-missions-list" class="missions-list"></div>
                     </div>
+
+                    <div class="dash-heading-row" style="margin-top:14px;">
+                        <h2 class="dash-heading">Weekly Missions</h2>
+                        <span class="missions-sub">Resets weekly</span>
+                    </div>
+                    <div class="missions-wrap glass-panel">
+                        <div id="dash-weekly-list" class="missions-list"></div>
+                    </div>
+
+                    <div class="dash-heading-row" style="margin-top:14px;">
+                        <h2 class="dash-heading">Achievements</h2>
+                        <span id="dash-ach-count" class="missions-sub">0 / 12</span>
+                    </div>
+                    <div id="dash-achievements-grid" class="achievements-grid"></div>
                 </div>
 
-                <!-- 4. Armory / Skins panel -->
+                <!-- 4. Armory / Skins & Abilities panel -->
                 <div id="dash-panel-armory" class="dash-panel">
                     <div class="dash-heading-row">
                         <h2 class="dash-heading">Stickman Armory</h2>
                         <span id="armory-coin-balance" class="armory-balance">0 Coins</span>
                     </div>
                     <div id="dash-armory-grid" class="armory-grid"></div>
+
+                    <div class="dash-heading-row" style="margin-top:16px;">
+                        <h2 class="dash-heading">Character Abilities</h2>
+                        <span class="missions-sub">Select 1 active perk</span>
+                    </div>
+                    <div id="dash-abilities-grid" class="armory-grid"></div>
                 </div>
 
                 <!-- 5. History panel -->
@@ -509,10 +568,27 @@ async function _loadAndRender() {
             _selectedSkin = profile.selectedSkin;
             saveLocalSkinId(_selectedSkin);
         }
+        if (profile.selectedAbility && ABILITIES.some(a => a.id === profile.selectedAbility)) {
+            _selectedAbility = profile.selectedAbility;
+            saveLocalAbilityId(_selectedAbility);
+        }
+        _ownedArtifacts = Array.isArray(profile.collectedArtifacts) ? profile.collectedArtifacts : [];
+
+        // XP & Player Level
+        const lvl = getLevelFromXp(profile.xp || 0);
+        _set('dash-level-title', `Lv.${lvl.level} — ${lvl.title}`);
+        _set('dash-xp-text', `${lvl.currentLevelXp.toLocaleString()} / ${lvl.nextLevelSpan.toLocaleString()} XP`);
+        const xpFill = document.getElementById('dash-xp-fill');
+        if (xpFill) xpFill.style.width = `${lvl.progressPct.toFixed(1)}%`;
+
         _renderModeSelector();
         _renderWorldSelector(profile);
+        _renderDailyRewards(profile);
         _renderDailyMissions(profile);
+        _renderWeeklyMissions(profile);
+        _renderAchievements(profile);
         _renderArmory(profile);
+        _renderAbilities(profile);
 
         const isEmpty = profile.totalGames === 0;
         document.getElementById('dash-empty-stats')?.classList.toggle('hidden', !isEmpty);
@@ -584,14 +660,20 @@ function _renderWorldSelector(profile) {
         card.className = `world-card glass-panel${selected ? ' selected' : ''}${!unlocked ? ' locked' : ''}`;
         card.disabled = !unlocked;
 
+        const completedList = Array.isArray(profile?.completedWorlds) ? profile.completedWorlds : [];
+        const artifactList  = Array.isArray(profile?.collectedArtifacts) ? profile.collectedArtifacts : [];
+        const isDone = completedList.includes(world.id);
+        const hasArtifact = artifactList.includes(world.id);
+
         const top = document.createElement('div');
         top.className = 'world-card-top';
-        top.textContent = `${world.icon} ${world.name}`;
+        top.textContent = `${world.icon} ${world.name}${hasArtifact ? ' ★' : ''}`;
 
         const sub = document.createElement('div');
         sub.className = 'world-card-sub';
         if (unlocked) {
-            sub.textContent = selected ? `✓ ${world.twistLabel}` : world.twistLabel;
+            const doneTag = isDone ? ' · Cleared' : '';
+            sub.textContent = (selected ? `✓ ${world.twistLabel}` : world.twistLabel) + doneTag;
         } else {
             sub.textContent = `🔒 ${world.unlockScore.toLocaleString()} pts or ${world.unlockCoins} 🪙`;
         }
@@ -608,10 +690,27 @@ function _renderWorldSelector(profile) {
             _selectedSkin = profile.selectedSkin;
             saveLocalSkinId(_selectedSkin);
         }
+        if (profile.selectedAbility && ABILITIES.some(a => a.id === profile.selectedAbility)) {
+            _selectedAbility = profile.selectedAbility;
+            saveLocalAbilityId(_selectedAbility);
+        }
+        _ownedArtifacts = Array.isArray(profile.collectedArtifacts) ? profile.collectedArtifacts : [];
+
+        // XP & Player Level
+        const lvl = getLevelFromXp(profile.xp || 0);
+        _set('dash-level-title', `Lv.${lvl.level} — ${lvl.title}`);
+        _set('dash-xp-text', `${lvl.currentLevelXp.toLocaleString()} / ${lvl.nextLevelSpan.toLocaleString()} XP`);
+        const xpFill = document.getElementById('dash-xp-fill');
+        if (xpFill) xpFill.style.width = `${lvl.progressPct.toFixed(1)}%`;
+
         _renderModeSelector();
         _renderWorldSelector(profile);
+        _renderDailyRewards(profile);
         _renderDailyMissions(profile);
+        _renderWeeklyMissions(profile);
+        _renderAchievements(profile);
         _renderArmory(profile);
+        _renderAbilities(profile);
             });
         }
 
@@ -895,6 +994,212 @@ async function _loadHistory(reset = true) {
         const list = document.getElementById('dash-history-list');
         if (list) list.innerHTML = '<div class="history-empty">Failed to load history.</div>';
     }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function _localDateKey(d = new Date()) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function _renderDailyRewards(profile) {
+    const calEl = document.getElementById('dash-reward-calendar');
+    const btnEl = document.getElementById('dash-claim-reward-btn');
+    if (!calEl) return;
+
+    const now = new Date();
+    const today = _localDateKey(now);
+    const yesterday = _localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const state = normalizeDailyRewardState(profile?.dailyRewardState, today, yesterday);
+
+    calEl.innerHTML = '';
+    DAILY_REWARDS.forEach(item => {
+        const isClaimed = item.day <= state.streakDay && (state.claimedToday || item.day < state.nextDay);
+        const isToday = !state.claimedToday && item.day === state.nextDay;
+        const tile = document.createElement('div');
+        tile.className = `reward-day${isClaimed ? ' claimed' : ''}${isToday ? ' ready' : ''}`;
+        tile.innerHTML = `<span class="rd-day">Day ${item.day}</span><span class="rd-val">${item.label}</span>`;
+        calEl.appendChild(tile);
+    });
+
+    if (btnEl) {
+        btnEl.disabled = state.claimedToday;
+        btnEl.textContent = state.claimedToday ? 'Claimed Today' : `Claim Day ${state.nextDay}`;
+        btnEl.onclick = async () => {
+            if (!_user || state.claimedToday) return;
+            btnEl.disabled = true;
+            btnEl.textContent = 'Claiming…';
+            try {
+                const res = await claimDailyReward(_user.uid);
+                if (_cachedProfile) {
+                    _cachedProfile.totalCoins = res.totalCoins;
+                    _cachedProfile.totalGems = res.totalGems;
+                    _cachedProfile.dailyRewardState = res.dailyRewardState;
+                }
+                _totalGems = res.totalGems;
+                _set('dash-total-coins', res.totalCoins > 0 ? res.totalCoins.toLocaleString() : '—');
+                _set('dash-total-gems', _totalGems.toLocaleString());
+                _renderDailyRewards(_cachedProfile);
+                _renderArmory(_cachedProfile);
+                _renderAbilities(_cachedProfile);
+            } catch (err) {
+                console.warn('[Rewards] Claim failed:', err.message);
+                _renderDailyRewards(_cachedProfile);
+            }
+        };
+    }
+}
+
+function _renderWeeklyMissions(profile) {
+    const list = document.getElementById('dash-weekly-list');
+    if (!list) return;
+    const state = normalizeWeeklyMissions(profile?.weeklyMissions, getIsoWeekKey());
+    list.innerHTML = '';
+
+    WEEKLY_MISSION_DEFS.forEach(m => {
+        const prog = state.progress[m.id] || 0;
+        const done = Boolean(state.completed[m.id]);
+        const pct = Math.min(100, Math.round((prog / m.target) * 100));
+
+        const row = document.createElement('div');
+        row.className = `mission-row${done ? ' done' : ''}`;
+
+        const top = document.createElement('div');
+        top.className = 'mission-top';
+        const titleEl = document.createElement('span');
+        titleEl.className = 'mission-title';
+        titleEl.textContent = m.title;
+        const rewardEl = document.createElement('span');
+        rewardEl.className = done ? 'mission-badge-done' : 'mission-reward';
+        rewardEl.textContent = done ? '✓ Completed' : `+${m.rewardCoins} 🪙 +${m.rewardGems} 💎`;
+        top.appendChild(titleEl);
+        top.appendChild(rewardEl);
+
+        const barWrap = document.createElement('div');
+        barWrap.className = 'mission-bar-row';
+        const barOuter = document.createElement('div');
+        barOuter.className = 'mission-bar-outer';
+        const barFill = document.createElement('div');
+        barFill.className = 'mission-bar-fill';
+        barFill.style.width = `${pct}%`;
+        barOuter.appendChild(barFill);
+
+        const countEl = document.createElement('span');
+        countEl.className = 'mission-count';
+        countEl.textContent = `${prog}/${m.target}`;
+        barWrap.appendChild(barOuter);
+        barWrap.appendChild(countEl);
+
+        row.appendChild(top);
+        row.appendChild(barWrap);
+        list.appendChild(row);
+    });
+}
+
+function _renderAchievements(profile) {
+    const grid = document.getElementById('dash-achievements-grid');
+    const countEl = document.getElementById('dash-ach-count');
+    if (!grid) return;
+
+    const unlocked = new Set(Array.isArray(profile?.unlockedAchievements) ? profile.unlockedAchievements : []);
+    if (countEl) countEl.textContent = `${unlocked.size} / ${ACHIEVEMENTS.length}`;
+    grid.innerHTML = '';
+
+    ACHIEVEMENTS.forEach(ach => {
+        const done = unlocked.has(ach.id);
+        const card = document.createElement('div');
+        card.className = `ach-card glass-panel${done ? ' unlocked' : ''}`;
+
+        const top = document.createElement('div');
+        top.className = 'ach-top';
+        top.innerHTML = `<span class="ach-title">${ach.title}</span><span class="ach-status">${done ? '✓ Unlocked' : `+${ach.rewardCoins}🪙${ach.rewardGems ? ` +${ach.rewardGems}💎` : ''}`}</span>`;
+
+        const desc = document.createElement('div');
+        desc.className = 'ach-desc';
+        desc.textContent = ach.desc;
+
+        card.appendChild(top);
+        card.appendChild(desc);
+        grid.appendChild(card);
+    });
+}
+
+function _renderAbilities(profile) {
+    const grid = document.getElementById('dash-abilities-grid');
+    if (!grid) return;
+
+    const totalCoins = profile?.totalCoins || 0;
+    const unlocked = new Set(Array.isArray(profile?.unlockedAbilities) ? profile.unlockedAbilities : ['dash']);
+    unlocked.add('dash');
+    grid.innerHTML = '';
+
+    ABILITIES.forEach(ab => {
+        const isUnlocked = unlocked.has(ab.id) || ab.cost === 0;
+        const isEquipped = isUnlocked && _selectedAbility === ab.id;
+        const canAfford = totalCoins >= ab.cost;
+
+        const card = document.createElement('div');
+        card.className = `skin-card glass-panel${isEquipped ? ' equipped' : ''}`;
+
+        const info = document.createElement('div');
+        info.className = 'skin-info';
+        const nameEl = document.createElement('div');
+        nameEl.className = 'skin-name';
+        nameEl.textContent = ab.name;
+        const descEl = document.createElement('div');
+        descEl.className = 'skin-desc';
+        descEl.textContent = ab.desc;
+        info.appendChild(nameEl);
+        info.appendChild(descEl);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isEquipped ? 'secondary-btn skin-btn' : 'primary-btn skin-btn';
+
+        if (isEquipped) {
+            btn.textContent = '✓ Equipped';
+            btn.disabled = true;
+        } else if (isUnlocked) {
+            btn.textContent = 'Equip';
+            btn.addEventListener('click', async () => {
+                _selectedAbility = ab.id;
+                saveLocalAbilityId(ab.id);
+                if (_cachedProfile) _cachedProfile.selectedAbility = ab.id;
+                _renderAbilities(_cachedProfile);
+                if (_user) await equipAbility(_user.uid, ab.id);
+            });
+        } else {
+            btn.textContent = `Unlock (${ab.cost} 🪙)`;
+            btn.disabled = !canAfford;
+            btn.addEventListener('click', async () => {
+                if (!_user || !canAfford) return;
+                btn.disabled = true;
+                btn.textContent = 'Unlocking…';
+                try {
+                    const res = await unlockAndEquipAbility(_user.uid, ab.id, ab.cost);
+                    _selectedAbility = res.selectedAbility;
+                    saveLocalAbilityId(res.selectedAbility);
+                    if (_cachedProfile) {
+                        _cachedProfile.totalCoins = res.totalCoins;
+                        _cachedProfile.unlockedAbilities = res.unlockedAbilities;
+                        _cachedProfile.selectedAbility = res.selectedAbility;
+                    }
+                    _set('dash-total-coins', res.totalCoins > 0 ? res.totalCoins.toLocaleString() : '—');
+                    _renderArmory(_cachedProfile);
+                    _renderAbilities(_cachedProfile);
+                } catch (err) {
+                    console.warn('[Abilities] Unlock failed:', err.message);
+                    _renderAbilities(_cachedProfile);
+                }
+            });
+        }
+
+        card.appendChild(info);
+        card.appendChild(btn);
+        grid.appendChild(card);
+    });
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

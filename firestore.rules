@@ -88,7 +88,16 @@ service cloud.firestore {
           && (!d.keys().hasAny(['bestCombo']) || (d.bestCombo is int && d.bestCombo >= 0))
           && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0))
           && (!d.keys().hasAny(['bestTimeAttackScore']) || (d.bestTimeAttackScore is int && d.bestTimeAttackScore >= 0))
-          && (!d.keys().hasAny(['bestChallengeScore']) || (d.bestChallengeScore is int && d.bestChallengeScore >= 0));
+          && (!d.keys().hasAny(['bestChallengeScore']) || (d.bestChallengeScore is int && d.bestChallengeScore >= 0))
+          && (!d.keys().hasAny(['xp']) || (d.xp is int && d.xp >= 0))
+          && (!d.keys().hasAny(['level']) || (d.level is int && d.level >= 1))
+          && (!d.keys().hasAny(['unlockedAchievements']) || d.unlockedAchievements is list)
+          && (!d.keys().hasAny(['dailyRewardState']) || d.dailyRewardState is map)
+          && (!d.keys().hasAny(['weeklyMissions']) || d.weeklyMissions is map)
+          && (!d.keys().hasAny(['collectedArtifacts']) || d.collectedArtifacts is list)
+          && (!d.keys().hasAny(['completedWorlds']) || d.completedWorlds is list)
+          && (!d.keys().hasAny(['unlockedAbilities']) || d.unlockedAbilities is list)
+          && (!d.keys().hasAny(['selectedAbility']) || d.selectedAbility is string);
     }
 
     function _validProfileUpdate() {
@@ -101,7 +110,10 @@ service cloud.firestore {
                      'lastPlayedDate','selectedWorld','unlockedWorlds',
                      'unlockedSkins','selectedSkin','dailyMissions',
                      'totalNearMisses','bestCombo','bossesDefeated',
-                     'bestTimeAttackScore','bestChallengeScore'];
+                     'bestTimeAttackScore','bestChallengeScore',
+                     'xp','level','unlockedAchievements','dailyRewardState',
+                     'weeklyMissions','collectedArtifacts','completedWorlds',
+                     'unlockedAbilities','selectedAbility'];
       return request.resource.data.diff(resource.data).affectedKeys()
                                   .hasOnly(allowed)
           && (!request.resource.data.keys().hasAny(['totalGems'])
