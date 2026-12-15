@@ -9,6 +9,7 @@ import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntr
 import { toggleTheme, getTheme }      from './theme.js';
 import { sound }                      from './audio.js';
 import { WORLDS, isWorldUnlocked, getSavedWorldId, saveLocalWorldId } from './worlds.js';
+import { GAME_MODES, getSavedModeId, saveLocalModeId } from './modes.js';
 import { SKINS, getSavedSkinId, saveLocalSkinId } from './skins.js';
 import { MISSION_DEFS, normalizeDailyMissions } from './missions.js';
 import { resetTutorial } from './tutorial.js';
@@ -21,6 +22,7 @@ let _lastRunDoc     = null;
 let _hasMore        = false;
 let _startGameCb    = null;
 let _selectedWorld  = getSavedWorldId();
+let _selectedMode   = getSavedModeId();
 let _selectedSkin   = getSavedSkinId();
 let _currentStreak  = 0;
 let _totalGems      = 0;
@@ -29,6 +31,10 @@ let _cachedProfile  = null;
 // ── Public API ────────────────────────────────────────────────────────────────
 export function getActiveWorldId() {
     return _selectedWorld;
+}
+
+export function getActiveModeId() {
+    return _selectedMode;
 }
 
 export function getActiveStreak() {
@@ -160,6 +166,12 @@ function _build() {
                     <div class="dash-heading-row">
                         <h2 class="dash-heading">Command Deck</h2>
                         <span id="dash-streak-badge" class="streak-bonus-badge hidden">${ICONS.flame}<span>Streak Bonus +10%</span></span>
+                    </div>
+
+                    <!-- Mode Selector -->
+                    <div class="world-selector-wrap">
+                        <div class="world-selector-title">${ICONS.gamepad}<span>GAME MODE</span></div>
+                        <div id="dash-mode-grid" class="world-grid mode-grid"></div>
                     </div>
 
                     <!-- World Selector -->
@@ -481,6 +493,7 @@ async function _loadAndRender() {
             _selectedSkin = profile.selectedSkin;
             saveLocalSkinId(_selectedSkin);
         }
+        _renderModeSelector();
         _renderWorldSelector(profile);
         _renderDailyMissions(profile);
         _renderArmory(profile);
@@ -502,7 +515,41 @@ async function _loadAndRender() {
     }
 }
 
-// ── Render 4 Unlockable Worlds ────────────────────────────────────────────────
+// ── Render 3 Game Modes ──────────────────────────────────────────────────────
+function _renderModeSelector() {
+    const grid = document.getElementById('dash-mode-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+
+    GAME_MODES.forEach(mode => {
+        const selected = _selectedMode === mode.id;
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `world-card glass-panel${selected ? ' selected' : ''}`;
+        card.title = mode.desc;
+
+        const top = document.createElement('div');
+        top.className = 'world-card-top';
+        top.textContent = mode.name;
+
+        const sub = document.createElement('div');
+        sub.className = 'world-card-sub';
+        sub.textContent = selected ? `✓ ${mode.badge}` : mode.badge;
+
+        card.appendChild(top);
+        card.appendChild(sub);
+
+        card.addEventListener('click', () => {
+            _selectedMode = mode.id;
+            saveLocalModeId(mode.id);
+            _renderModeSelector();
+        });
+
+        grid.appendChild(card);
+    });
+}
+
+// ── Render 5 Unlockable Worlds ────────────────────────────────────────────────
 function _renderWorldSelector(profile) {
     const grid = document.getElementById('dash-world-grid');
     if (!grid) return;
@@ -545,6 +592,7 @@ function _renderWorldSelector(profile) {
             _selectedSkin = profile.selectedSkin;
             saveLocalSkinId(_selectedSkin);
         }
+        _renderModeSelector();
         _renderWorldSelector(profile);
         _renderDailyMissions(profile);
         _renderArmory(profile);

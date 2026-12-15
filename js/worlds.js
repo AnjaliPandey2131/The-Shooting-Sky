@@ -62,6 +62,21 @@ export const WORLDS = [
         coinMult: 2,
         hasWind: false,
         gradient: ['#2b0b42', '#0e041a']
+    },
+    {
+        id: 'abyss',
+        name: 'Abyss Ocean',
+        icon: '🌊',
+        unlockScore: 10000,
+        unlockCoins: 80,
+        twistLabel: 'Currents + Boss',
+        description: 'Bioluminescent deep sea, telegraphed currents & Leviathan boss!',
+        gravityMult: 0.82,
+        hazardSpeedMult: 0.95,
+        coinMult: 1.5,
+        hasWind: false,
+        hasCurrents: true,
+        gradient: ['#042f4b', '#021224']
     }
 ];
 

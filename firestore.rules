@@ -66,7 +66,10 @@ service cloud.firestore {
           && (!d.keys().hasAny(['totalGems']) || (d.totalGems is int && d.totalGems >= 0))
           && (!d.keys().hasAny(['unlockedSkins']) || d.unlockedSkins is list)
           && (!d.keys().hasAny(['selectedSkin']) || d.selectedSkin is string)
-          && (!d.keys().hasAny(['dailyMissions']) || d.dailyMissions is map);
+          && (!d.keys().hasAny(['dailyMissions']) || d.dailyMissions is map)
+          && (!d.keys().hasAny(['totalNearMisses']) || (d.totalNearMisses is int && d.totalNearMisses >= 0))
+          && (!d.keys().hasAny(['bestCombo']) || (d.bestCombo is int && d.bestCombo >= 0))
+          && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0));
     }
 
     function _validProfileUpdate() {
@@ -77,7 +80,8 @@ service cloud.firestore {
                      'totalGems','highestStage','totalSurvivalTime','lastPlayedAt',
                      'localScoreMigrated','currentStreak','bestStreak',
                      'lastPlayedDate','selectedWorld','unlockedWorlds',
-                     'unlockedSkins','selectedSkin','dailyMissions'];
+                     'unlockedSkins','selectedSkin','dailyMissions',
+                     'totalNearMisses','bestCombo','bossesDefeated'];
       return request.resource.data.diff(resource.data).affectedKeys()
                                   .hasOnly(allowed)
           && (!request.resource.data.keys().hasAny(['totalGems'])
@@ -95,7 +99,11 @@ service cloud.firestore {
           && d.highestStageReached is int && d.highestStageReached >= 1
                                           && d.highestStageReached <= 5
           && d.survivalTime       is int  && d.survivalTime       >= 0
-          && d.gameStatus         is string;
+          && d.gameStatus         is string
+          && (!d.keys().hasAny(['mode']) || d.mode is string)
+          && (!d.keys().hasAny(['maxCombo']) || (d.maxCombo is int && d.maxCombo >= 0))
+          && (!d.keys().hasAny(['nearMissCount']) || (d.nearMissCount is int && d.nearMissCount >= 0))
+          && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0));
     }
 
     function _validLeaderboardEntry() {

@@ -4,7 +4,7 @@
    ------------------------------------------------------------- */
 
 import { CONFIG } from './config.js';
-import { ShootingStar, Hailstone, Asteroid, Fireball, MeteorWaveWarning } from './hazards.js';
+import { ShootingStar, Hailstone, Asteroid, Fireball, ElectricJellyfish, UnderwaterMine, MeteorWaveWarning } from './hazards.js';
 
 export class DifficultyManager {
     constructor() {
@@ -24,7 +24,7 @@ export class DifficultyManager {
         return CONFIG.STAGES[this.currentStageIndex];
     }
 
-    update(dt, particleSystem, platformManager, sound, hazardSpeedMult = 1.0) {
+    update(dt, particleSystem, platformManager, sound, hazardSpeedMult = 1.0, worldId = 'earth') {
         this.survivalTime += dt;
 
         // 1. Check for Level Progression
@@ -66,7 +66,7 @@ export class DifficultyManager {
 
         if (this.spawnTimer >= currentInterval) {
             this.spawnTimer = 0;
-            this.spawnRandomHazard();
+            this.spawnRandomHazard(worldId);
         }
 
         // 5. Update Active Hazards
@@ -79,15 +79,38 @@ export class DifficultyManager {
         }
     }
 
-    spawnRandomHazard() {
+    _pickFairSpawnX() {
+        const recentTop = this.hazards.filter(h => h.y < 140);
+        for (let attempt = 0; attempt < 5; attempt++) {
+            const x = Math.random() * (CONFIG.CANVAS_WIDTH - 60) + 30;
+            const tooClose = recentTop.some(h => Math.abs(h.x - x) < 55);
+            if (!tooClose) return x;
+        }
+        return Math.random() * (CONFIG.CANVAS_WIDTH - 60) + 30;
+    }
+
+    spawnRandomHazard(worldId = 'earth') {
         const allowedTypes = this.currentStage.TYPES;
-        const chosenType = allowedTypes[Math.floor(Math.random() * allowedTypes.length)];
-        const spawnX = Math.random() * (CONFIG.CANVAS_WIDTH - 60) + 30;
+        let chosenType = allowedTypes[Math.floor(Math.random() * allowedTypes.length)];
+        if (worldId === 'abyss' && Math.random() < 0.55) {
+            chosenType = Math.random() < 0.55 ? 'JELLYFISH' : 'MINE';
+        }
+        const spawnX = this._pickFairSpawnX();
 
         // Base speed scales slightly with survival time
         const speedBoost = Math.min(6, this.survivalTime * 0.03);
 
         switch (chosenType) {
+            case 'JELLYFISH': {
+                const speed = CONFIG.HAZARDS.SHOOTING_STAR.SPEED_MIN + Math.random() * 2 + speedBoost * 0.7;
+                this.hazards.push(new ElectricJellyfish(spawnX, speed));
+                break;
+            }
+            case 'MINE': {
+                const speed = CONFIG.HAZARDS.ASTEROID.SPEED_MIN + Math.random() * 2 + speedBoost * 0.6;
+                this.hazards.push(new UnderwaterMine(spawnX, speed));
+                break;
+            }
             case 'SHOOTING_STAR': {
                 const speed = CONFIG.HAZARDS.SHOOTING_STAR.SPEED_MIN + Math.random() * 3 + speedBoost;
                 this.hazards.push(new ShootingStar(spawnX, speed));

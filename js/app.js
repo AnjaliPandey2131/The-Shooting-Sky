@@ -10,11 +10,12 @@ import { migrateLocalScore }                       from './db.js';
 import { showLoginScreen, hideLoginScreen }        from './login.js';
 import { showDashboard, hideDashboard,
          setStartGameCallback, refreshDashboardAfterGame,
-         getActiveWorldId, getActiveStreak, getActiveGems, getActiveSkinId } from './dashboard.js';
+         getActiveWorldId, getActiveModeId, getActiveStreak, getActiveGems, getActiveSkinId } from './dashboard.js';
 import { GameEngine }                              from './game.js';
 import { CONFIG }                                  from './config.js';
 import { initTheme }                               from './theme.js';
 import { sound }                                   from './audio.js';
+import { applySettingsToDOM }                      from './settings.js';
 
 let _gameEngine = null;
 let _gameVisible = false;
@@ -22,6 +23,7 @@ let _gameVisible = false;
 // ── Boot ──────────────────────────────────────────────────────────────────────
 export async function bootApp() {
     initTheme();
+    applySettingsToDOM();
     sound.syncMuteUI();
 
     // Start ambient cosmic soundtrack gently on first user interaction
@@ -96,6 +98,7 @@ function _startGame(extraOpts = {}) {
     // Launch directly into gameplay for a streamlined flow
     _gameEngine.startGame({
         worldId:       getActiveWorldId(),
+        modeId:        getActiveModeId(),
         currentStreak: getActiveStreak(),
         totalGems:     getActiveGems(),
         skinId:        getActiveSkinId(),

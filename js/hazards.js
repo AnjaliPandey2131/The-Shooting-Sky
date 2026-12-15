@@ -191,6 +191,82 @@ export class Fireball extends Hazard {
     }
 }
 
+// 4b. Abyss Ocean Hazard: Electric Jellyfish (pulsing sine drift)
+export class ElectricJellyfish extends Hazard {
+    constructor(x, speed) {
+        super(x, -26, 15, 0, speed * 0.85, '#22d3ee', 25);
+        this.baseX = x;
+        this.age = Math.random() * Math.PI * 2;
+    }
+
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        this.age += dt * 3.2;
+        this.vx = Math.cos(this.age) * 1.6;
+        super.update(particleSystem, speedMult, dt);
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.fillStyle = 'rgba(34, 211, 238, 0.85)';
+        ctx.strokeStyle = '#a5f3fc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Glowing tentacles
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.5;
+        for (let t = -1; t <= 1; t++) {
+            ctx.beginPath();
+            ctx.moveTo(t * 7, 0);
+            ctx.lineTo(t * 8 + Math.sin(this.age + t) * 4, this.radius + 7);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+
+// 4c. Abyss Ocean Hazard: Spiked Underwater Mine
+export class UnderwaterMine extends Hazard {
+    constructor(x, speed) {
+        super(x, -28, 17, (Math.random() - 0.5) * 0.8, speed * 0.78, '#f43f5e', 30);
+        this.rot = 0;
+    }
+
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        this.rot += dt * 1.5;
+        super.update(particleSystem, speedMult, dt);
+    }
+
+    draw(ctx) {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rot);
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2.2;
+        for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (this.radius - 3), Math.sin(a) * (this.radius - 3));
+            ctx.lineTo(Math.cos(a) * (this.radius + 5), Math.sin(a) * (this.radius + 5));
+            ctx.stroke();
+        }
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius - 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
 // 5. Meteor Wave Warning & Shower
 export class MeteorWaveWarning {
     constructor(targetX, width = 120, duration = 1.2) {

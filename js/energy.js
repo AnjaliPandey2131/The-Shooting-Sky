@@ -11,9 +11,11 @@ export class EnergyManager {
         this.reset();
     }
 
-    reset() {
+    reset(opts = {}) {
         this.energy = CONFIG.ENERGY.START;       // current energy %
         this._displayEnergy = CONFIG.ENERGY.START; // smoothly animated display value
+        this.energyDrainMult = opts.energyDrainMult || 1.0;
+        this.allowShields = opts.allowShields !== false;
 
         // Shield tracking — per run
         this.runCoinsCollected = 0;         // coins collected this run (for shield milestones)
@@ -36,7 +38,7 @@ export class EnergyManager {
     // ─── Called every frame (only during active play) ──────────────────────
     update(dt) {
         // Drain energy over time
-        const drain = CONFIG.ENERGY.DRAIN_PER_SECOND * dt;
+        const drain = CONFIG.ENERGY.DRAIN_PER_SECOND * this.energyDrainMult * dt;
         this.energy = Math.max(CONFIG.ENERGY.MIN, this.energy - drain);
 
         // Smooth display value (for bar animation)
@@ -78,6 +80,7 @@ export class EnergyManager {
         this.intervalCoins[idx]++;
 
         // Shield milestone check
+        if (!this.allowShields) return false;
         const milestone = Math.floor(this.runCoinsCollected / CONFIG.SHIELD.COINS_PER_CHARGE);
         if (milestone > 0 && !this.milestonesGranted.has(milestone)) {
             this.milestonesGranted.add(milestone);

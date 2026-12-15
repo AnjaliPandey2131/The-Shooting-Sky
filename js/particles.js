@@ -6,6 +6,13 @@
 export class ParticleSystem {
     constructor() {
         this.particles = [];
+        this.maxParticles = 180;
+        this.perfMode = false;
+    }
+
+    setPerfMode(enabled) {
+        this.perfMode = Boolean(enabled);
+        this.maxParticles = this.perfMode ? 55 : 180;
     }
 
     reset() {
@@ -14,7 +21,9 @@ export class ParticleSystem {
 
     // Spawn burst of explosion particles (meteors hitting ground/player)
     createExplosion(x, y, color, count = 25, speedScale = 1) {
-        for (let i = 0; i < count; i++) {
+        const effectiveCount = this.perfMode ? Math.max(4, Math.floor(count * 0.4)) : count;
+        for (let i = 0; i < effectiveCount; i++) {
+            if (this.particles.length >= this.maxParticles) break;
             const angle = Math.random() * Math.PI * 2;
             const speed = (Math.random() * 6 + 2) * speedScale;
             this.particles.push({
@@ -57,6 +66,8 @@ export class ParticleSystem {
 
     // Spawn subtle trailing particles for hazards
     createTrail(x, y, color, radius = 3) {
+        if (this.perfMode && Math.random() < 0.65) return;
+        if (this.particles.length >= this.maxParticles) return;
         this.particles.push({
             x: x + (Math.random() - 0.5) * 4,
             y: y + (Math.random() - 0.5) * 4,

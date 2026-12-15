@@ -24,7 +24,7 @@ export class SpaceBackground {
     }
 
     setWorld(worldId) {
-        const known = ['earth', 'moon', 'mars', 'cyber'];
+        const known = ['earth', 'moon', 'mars', 'cyber', 'abyss'];
         this.currentWorld = known.includes(worldId) ? worldId : 'earth';
     }
 
@@ -250,6 +250,55 @@ export class SpaceBackground {
                 ctx.globalAlpha = m.alpha * 0.7;
                 ctx.strokeStyle = i % 2 === 0 ? '#22d3ee' : '#e879f9';
                 ctx.strokeRect(m.x, m.y, m.size * 2.2, m.size * 2.2);
+            }
+        } else if (this.currentWorld === 'abyss') {
+            // Deep-sea bioluminescent caustic rays from surface
+            const rayCount = 4;
+            for (let i = 0; i < rayCount; i++) {
+                const rx = (i + 0.5) * (this.width / rayCount) + Math.sin(this.time * 0.5 + i) * 30;
+                const grad = ctx.createLinearGradient(rx, 0, rx + 40, this.height * 0.75);
+                grad.addColorStop(0, isLight ? 'rgba(14, 165, 233, 0.18)' : 'rgba(34, 211, 238, 0.12)');
+                grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.moveTo(rx - 25, 0);
+                ctx.lineTo(rx + 25, 0);
+                ctx.lineTo(rx + 85, this.height * 0.75);
+                ctx.lineTo(rx - 45, this.height * 0.75);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // Abyssal coral/trench silhouette
+            ctx.fillStyle = isLight ? 'rgba(12, 74, 110, 0.28)' : 'rgba(6, 30, 52, 0.55)';
+            ctx.beginPath();
+            ctx.moveTo(0, this.height);
+            ctx.lineTo(0, this.height - 80);
+            ctx.quadraticCurveTo(this.width * 0.25, this.height - 125, this.width * 0.5, this.height - 75);
+            ctx.quadraticCurveTo(this.width * 0.78, this.height - 45, this.width, this.height - 95);
+            ctx.lineTo(this.width, this.height);
+            ctx.closePath();
+            ctx.fill();
+
+            // Rising bioluminescent bubbles & water current streaks
+            const currentActive = Math.abs(this.windForce) > 0.05;
+            for (let i = 0; i < this._worldMotes.length; i++) {
+                const m = this._worldMotes[i];
+                ctx.globalAlpha = currentActive ? m.alpha * 1.15 : m.alpha * 0.75;
+                if (currentActive) {
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(m.x, m.y);
+                    ctx.lineTo(m.x + (this.windForce > 0 ? 22 : -22), m.y);
+                    ctx.stroke();
+                } else {
+                    ctx.strokeStyle = i % 2 === 0 ? '#22d3ee' : '#34d399';
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, m.size * 1.3, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
             }
         }
 

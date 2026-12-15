@@ -192,56 +192,56 @@ export async function fetchLeaderboard(topN = 20) {
  */
 export async function saveGameRun(uid, runData) {
     const {
-        score             = 0,
-        coinsCollected    = 0,
-        gemsCollected     = 0,
-        netGemsDelta      = 0,
-        highestStageReached = 1,
-        highestStageName  = 'CALM SKY',
-        survivalTime      = 0,
+        score                  = 0,
+        coinsCollected         = 0,
+        gemsCollected          = 0,
+        netGemsDelta           = 0,
+        highestStageReached    = 1,
+        highestStageName       = 'CALM SKY',
+        survivalTime           = 0,
         stageWiseCoinAnalytics = [],
-        gameStatus        = 'completed'
+        gameStatus             = 'completed',
+        mode                   = 'classic',
+        maxCombo               = 0,
+        nearMissCount          = 0,
+        bossesDefeated         = 0,
+        recordsToLeaderboard   = true
     } = runData;
 
-    const roundedScore   = Math.floor(score);
-    const roundedTime    = Math.round(survivalTime);
-    const roundedCoins   = Math.floor(coinsCollected);
-    const roundedGems    = Math.floor(gemsCollected);
-    const roundedGemDelta = Math.trunc(netGemsDelta);
+    const roundedScore     = Math.floor(score);
+    const roundedTime      = Math.round(survivalTime);
+    const roundedCoins     = Math.floor(coinsCollected);
+    const roundedGems      = Math.floor(gemsCollected);
+    const roundedGemDelta  = Math.trunc(netGemsDelta);
+    const roundedCombo     = Math.max(0, Math.floor(maxCombo));
+    const roundedNearMiss  = Math.max(0, Math.floor(nearMissCount));
+    const roundedBosses    = Math.max(0, Math.floor(bossesDefeated));
 
-    let runId   = null;
+    // Pre-generate run doc ref so creation happens atomically INSIDE the transaction
+    const runDocRef = doc(runsRef(uid));
+    const runId = runDocRef.id;
     let isNewBest = false;
+    let bonusCoinsEarned = 0;
+    let nextMissionsState = null;
 
-    // 1. Write game run document first (outside the transaction for atomicity)
-    const runDoc = await addDoc(runsRef(uid), {
-        score:               roundedScore,
-        coinsCollected:      roundedCoins,
-        gemsCollected:       roundedGems,
-        highestStageReached,
-        highestStageName,
-        survivalTime:        roundedTime,
-        stageWiseCoinAnalytics,
-        gameStatus,
-        playedAt:            serverTimestamp()
-    });
-    runId = runDoc.id;
-
-    // 2. Atomically update summary statistics
+    // Atomically write gameRuns/{runId} AND update summary statistics
     let leaderProfile = null;
     await runTransaction(db, async tx => {
         const txSnap = await tx.get(userRef(uid));
         if (!txSnap.exists()) return;
 
         const data = txSnap.data();
-        const newBest = roundedScore > (data.bestScore || 0);
+        const newBest = recordsToLeaderboard ? roundedScore > (data.bestScore || 0) : false;
         isNewBest     = newBest;
 
         const { today, yesterday } = _getTodayAndYesterday();
-        const { nextMissionsState, bonusCoinsEarned } = evaluateDailyMissions(
+        const missionEval = evaluateDailyMissions(
             data.dailyMissions,
             today,
             { coinsCollected: roundedCoins, survivalTime: roundedTime }
         );
+        nextMissionsState = missionEval.nextMissionsState;
+        bonusCoinsEarned = missionEval.bonusCoinsEarned;
 
         const nextBestScore    = newBest ? roundedScore : (data.bestScore || 0);
         const nextTotalCoins   = (data.totalCoins || 0) + roundedCoins + bonusCoinsEarned;
@@ -273,7 +273,10 @@ export async function saveGameRun(uid, runData) {
             bestStreak:        nextBestStreak,
             lastPlayedDate:    today,
             unlockedWorlds:    nextUnlockedWorlds,
-            dailyMissions:     nextMissionsState
+            dailyMissions:     nextMissionsState,
+            totalNearMisses:   (data.totalNearMisses || 0) + roundedNearMiss,
+            bestCombo:         Math.max(data.bestCombo || 0, roundedCombo),
+            bossesDefeated:    (data.bossesDefeated || 0) + roundedBosses
         };
 
         if (newBest) {
@@ -283,15 +286,34 @@ export async function saveGameRun(uid, runData) {
             updates.highestStage = highestStageReached;
         }
 
+        tx.set(runDocRef, {
+            score:               roundedScore,
+            coinsCollected:      roundedCoins,
+            gemsCollected:       roundedGems,
+            highestStageReached,
+            highestStageName,
+            survivalTime:        roundedTime,
+            stageWiseCoinAnalytics,
+            gameStatus,
+            mode,
+            maxCombo:            roundedCombo,
+            nearMissCount:       roundedNearMiss,
+            bossesDefeated:      roundedBosses,
+            playedAt:            serverTimestamp()
+        });
+
         tx.update(userRef(uid), updates);
-        leaderProfile = {
-            displayName:  data.displayName || 'Space Traveller',
-            bestScore:    nextBestScore,
-            highestStage: nextHighestStage
-        };
+
+        if (recordsToLeaderboard) {
+            leaderProfile = {
+                displayName:  data.displayName || 'Space Traveller',
+                bestScore:    nextBestScore,
+                highestStage: nextHighestStage
+            };
+        }
     });
 
-    // 3. Sync public leaderboard entry (non-sensitive fields only)
+    // Sync public leaderboard entry (non-sensitive fields only)
     if (leaderProfile) {
         await syncLeaderboardEntry(
             uid,
@@ -301,7 +323,7 @@ export async function saveGameRun(uid, runData) {
         );
     }
 
-    return { runId, isNewBest };
+    return { runId, isNewBest, bonusCoinsEarned, nextMissionsState };
 }
 
 // ── Save selected world ───────────────────────────────────────────────────────

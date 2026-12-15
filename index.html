@@ -32,7 +32,7 @@
                 </div>
             </div>
 
-            <!-- Top Center: Coin & Gem Counter + Active Power-Ups -->
+            <!-- Top Center: Coin & Gem Counter + Active Power-Ups + Combo + Boss HP -->
             <div class="hud-group top-center">
                 <div class="hud-center-row">
                     <div class="hud-card coin-card">
@@ -47,8 +47,21 @@
                             <span class="gem-icon">💎</span><span id="hud-gem-num">0</span>
                         </span>
                     </div>
+                    <div id="combo-hud" class="hud-card combo-card hidden">
+                        <span class="hud-label">COMBO</span>
+                        <span id="hud-combo-val" class="hud-value glowing-text">x1</span>
+                    </div>
                 </div>
                 <div id="powerup-hud" class="powerup-hud"></div>
+                <div id="boss-hud" class="boss-hud hidden">
+                    <div class="boss-hud-row">
+                        <span id="boss-hud-name" class="boss-hud-name">ABYSSAL LEVIATHAN</span>
+                        <span id="boss-hud-hp-text" class="boss-hud-hp-text">100%</span>
+                    </div>
+                    <div class="boss-bar-outer">
+                        <div id="boss-bar-fill" class="boss-bar-fill"></div>
+                    </div>
+                </div>
             </div>
 
             <!-- Top Right: Score + Theme + Audio + Pause -->
@@ -265,10 +278,25 @@
                         <span class="stat-lbl">SHIELDS EARNED</span>
                         <span id="go-shields" class="stat-val">0 🛡</span>
                     </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">MAX COMBO</span>
+                        <span id="go-combo" class="stat-val">x0</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">NEAR MISSES</span>
+                        <span id="go-nearmiss" class="stat-val">0</span>
+                    </div>
                 </div>
+
+                <div id="go-extra-info" class="go-extra-info"></div>
 
                 <div id="new-record-badge" class="new-record-badge hidden">
                     ★ NEW HIGH SCORE! ★
+                </div>
+
+                <div id="save-retry-wrap" class="save-retry-wrap hidden">
+                    <span class="save-retry-msg">Could not sync score to cloud.</span>
+                    <button id="save-retry-btn" class="secondary-btn save-retry-btn" type="button">↻ Retry Save</button>
                 </div>
 
                 <div class="actions button-row">
@@ -324,6 +352,43 @@
             <div class="pause-card glass-panel">
                 <div class="pause-title">PAUSED</div>
                 <div class="pause-hint">PRESS ESC, P OR SPACE TO RESUME</div>
+                <div class="pause-settings-grid">
+                    <label class="ps-item">
+                        <span>Touch Layout</span>
+                        <select id="set-touch-layout">
+                            <option value="standard">Standard</option>
+                            <option value="compact">Compact</option>
+                            <option value="wide">Wide</option>
+                        </select>
+                    </label>
+                    <label class="ps-item">
+                        <span>Touch Size</span>
+                        <select id="set-touch-size">
+                            <option value="normal">Normal</option>
+                            <option value="large">Large</option>
+                        </select>
+                    </label>
+                    <label class="ps-item">
+                        <span>Touch Opacity</span>
+                        <select id="set-touch-opacity">
+                            <option value="0.45">Light (45%)</option>
+                            <option value="0.65">Medium (65%)</option>
+                            <option value="0.85">Bold (85%)</option>
+                        </select>
+                    </label>
+                    <label class="ps-item ps-toggle">
+                        <span>Haptics</span>
+                        <input id="set-haptics" type="checkbox" checked>
+                    </label>
+                    <label class="ps-item ps-toggle">
+                        <span>Reduced Motion</span>
+                        <input id="set-reduced-motion" type="checkbox">
+                    </label>
+                    <label class="ps-item ps-toggle">
+                        <span>Performance Mode</span>
+                        <input id="set-perf-mode" type="checkbox">
+                    </label>
+                </div>
                 <div class="pause-actions">
                     <button id="pause-resume-btn" class="primary-btn" type="button">▶ RESUME</button>
                     <button id="pause-restart-btn" class="secondary-btn" type="button">↻ RESTART</button>

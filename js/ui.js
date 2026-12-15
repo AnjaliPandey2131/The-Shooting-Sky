@@ -36,6 +36,15 @@ export class UIManager {
         this.shieldCount   = document.getElementById('shield-count');
         this.shieldActive  = document.getElementById('shield-active');
         this.powerupHud    = document.getElementById('powerup-hud');
+        this.comboHud      = document.getElementById('combo-hud');
+        this.hudComboVal   = document.getElementById('hud-combo-val');
+        this.bossHud       = document.getElementById('boss-hud');
+        this.bossHudName   = document.getElementById('boss-hud-name');
+        this.bossHudHpText = document.getElementById('boss-hud-hp-text');
+        this.bossBarFill   = document.getElementById('boss-bar-fill');
+
+        // HUD diff cache to avoid 60Hz DOM thrashing
+        this._hudCache = {};
 
         // Menu Score Elements
         this.menuBestScore   = document.getElementById('menu-best-score');
@@ -50,7 +59,11 @@ export class UIManager {
         this.goBest          = document.getElementById('go-best');
         this.goCoins         = document.getElementById('go-coins');
         this.goShields       = document.getElementById('go-shields');
+        this.goCombo         = document.getElementById('go-combo');
+        this.goNearMiss      = document.getElementById('go-nearmiss');
+        this.goExtraInfo     = document.getElementById('go-extra-info');
         this.newRecordBadge  = document.getElementById('new-record-badge');
+        this.saveRetryWrap   = document.getElementById('save-retry-wrap');
 
         // Analytics chart canvas (game-over)
         this.chartCanvas     = document.getElementById('analytics-chart');
@@ -163,8 +176,9 @@ export class UIManager {
      * @param {number[]} intervalCoins - coins per 30s interval (array of 5)
      * @param {number}   shieldsUsed   - how many shield milestones were earned
      */
-    showGameOver(finalScore, survivalTime, stageName, stageLevel, deathCause, totalCoins = 0, intervalCoins = [], shieldsRemaining = 0, shieldsUsed = 0) {
-        const isNewRecord = this.saveHighScore(finalScore);
+    showGameOver(finalScore, survivalTime, stageName, stageLevel, deathCause, totalCoins = 0, intervalCoins = [], shieldsRemaining = 0, shieldsUsed = 0, extras = {}) {
+        const recordsToLeaderboard = extras.recordsToLeaderboard !== false;
+        const isNewRecord = recordsToLeaderboard ? this.saveHighScore(finalScore) : false;
         this.saveBestCoins(totalCoins);
 
         this.deathReason.textContent = deathCause || "Smashed by a falling obstacle!";
@@ -172,8 +186,18 @@ export class UIManager {
         this.goTime.textContent      = this.formatTime(survivalTime);
         this.goLevel.textContent     = `LVL ${stageLevel} - ${stageName}`;
         this.goBest.textContent      = this.highScore.toLocaleString();
-        if (this.goCoins)   this.goCoins.textContent   = `${totalCoins} 🪙`;
-        if (this.goShields) this.goShields.textContent = `${shieldsUsed} 🛡`;
+        if (this.goCoins)    this.goCoins.textContent    = `${totalCoins} 🪙`;
+        if (this.goShields)  this.goShields.textContent  = `${shieldsUsed} 🛡`;
+        if (this.goCombo)    this.goCombo.textContent    = `x${extras.maxCombo || 0}`;
+        if (this.goNearMiss) this.goNearMiss.textContent = `${extras.nearMissCount || 0}`;
+        if (this.goExtraInfo) {
+            const parts = [];
+            if (extras.modeName) parts.push(`Mode: ${extras.modeName}`);
+            if (extras.bossesDefeated > 0) parts.push(`Bosses Defeated: ${extras.bossesDefeated}`);
+            if (extras.gemsCollected > 0) parts.push(`Gems: +${extras.gemsCollected} 💎`);
+            this.goExtraInfo.textContent = parts.join('  •  ');
+        }
+        if (this.saveRetryWrap) this.saveRetryWrap.classList.add('hidden');
 
         if (isNewRecord) {
             this.newRecordBadge.classList.remove('hidden');
@@ -182,92 +206,149 @@ export class UIManager {
         }
 
         this.gameoverScreen.classList.remove('hidden');
-
-        // Draw analytics chart after a brief delay (DOM must be visible)
-        setTimeout(() => this._drawAnalyticsChart(intervalCoins, survivalTime), 100);
     }
 
     /**
      * Update HUD each frame.
      * @param {EnergyManager} energyManager
      */
-    updateHUD(score, survivalTime, stageConfig, coinsCollected = 0, energyManager = null, shieldCharges = 0, shieldIsActive = false, shieldTimer = 0) {
-        this.hudLevelVal.textContent  = `LVL ${stageConfig.LEVEL}`;
-        this.hudLevelName.textContent = stageConfig.NAME;
-        this.hudTimeVal.textContent   = this.formatTime(survivalTime);
-        this.hudScoreVal.textContent  = Math.floor(score).toLocaleString();
-        if (this.hudBestVal)  this.hudBestVal.textContent  = this.highScore.toLocaleString();
-        if (this.hudCoinVal)  this.hudCoinVal.textContent  = coinsCollected;
+    updateHUD(score, survivalTime, stageConfig, coinsCollected = 0, energyManager = null, shieldCharges = 0, shieldIsActive = false, shieldTimer = 0, timeAttackRemaining = null) {
+        const lvlText = `LVL ${stageConfig.LEVEL}`;
+        if (this._hudCache.lvl !== lvlText) {
+            this._hudCache.lvl = lvlText;
+            this.hudLevelVal.textContent = lvlText;
+            this.hudLevelName.textContent = stageConfig.NAME;
+        }
+        const timeStr = timeAttackRemaining !== null
+            ? this.formatTime(Math.max(0, timeAttackRemaining))
+            : this.formatTime(survivalTime);
+        if (this._hudCache.time !== timeStr) {
+            this._hudCache.time = timeStr;
+            this.hudTimeVal.textContent = timeStr;
+        }
+        const scoreStr = Math.floor(score).toLocaleString();
+        if (this._hudCache.score !== scoreStr) {
+            this._hudCache.score = scoreStr;
+            this.hudScoreVal.textContent = scoreStr;
+        }
+        const bestStr = this.highScore.toLocaleString();
+        if (this.hudBestVal && this._hudCache.best !== bestStr) {
+            this._hudCache.best = bestStr;
+            this.hudBestVal.textContent = bestStr;
+        }
+        if (this.hudCoinVal && this._hudCache.coins !== coinsCollected) {
+            this._hudCache.coins = coinsCollected;
+            this.hudCoinVal.textContent = coinsCollected;
+        }
 
         // ── Firecracker Energy Bar ─────────────────────────────────────────
         if (this.energyFill && energyManager) {
             const pct = energyManager.displayEnergy;
+            const roundedPct = Math.round(pct);
             const tier = energyManager.tier;
 
-            // Bar fill width (%)
-            this.energyFill.style.width = `${pct}%`;
-
-            // Colour based on tier
-            let barColor, tipColor, glowColor;
-            switch (tier) {
-                case 'HIGH':
-                    barColor  = 'linear-gradient(90deg, #22d3ee, #00f0ff)';
-                    tipColor  = '#00f0ff';
-                    glowColor = 'rgba(0, 240, 255, 0.5)';
-                    break;
-                case 'MED':
-                    barColor  = 'linear-gradient(90deg, #84cc16, #a3e635)';
-                    tipColor  = '#a3e635';
-                    glowColor = 'rgba(163, 230, 53, 0.5)';
-                    break;
-                case 'LOW':
-                    barColor  = 'linear-gradient(90deg, #ea580c, #fb923c)';
-                    tipColor  = '#fb923c';
-                    glowColor = 'rgba(251, 146, 60, 0.5)';
-                    break;
-                default: // ZERO
-                    barColor  = 'linear-gradient(90deg, #9f1239, #f43f5e)';
-                    tipColor  = '#f43f5e';
-                    glowColor = 'rgba(244, 63, 94, 0.5)';
-                    break;
+            if (this._hudCache.pct !== roundedPct) {
+                this._hudCache.pct = roundedPct;
+                this.energyFill.style.width = `${pct}%`;
+                if (this.energyTip) this.energyTip.style.left = `calc(${pct}% - 4px)`;
+                if (this.energyPct) this.energyPct.textContent = `${roundedPct}%`;
             }
 
-            this.energyFill.style.background   = barColor;
-            this.energyFill.style.boxShadow    = `0 0 10px ${glowColor}`;
+            if (this._hudCache.tier !== tier) {
+                this._hudCache.tier = tier;
+                let barColor, tipColor, glowColor;
+                switch (tier) {
+                    case 'HIGH':
+                        barColor  = 'linear-gradient(90deg, #22d3ee, #00f0ff)';
+                        tipColor  = '#00f0ff';
+                        glowColor = 'rgba(0, 240, 255, 0.5)';
+                        break;
+                    case 'MED':
+                        barColor  = 'linear-gradient(90deg, #84cc16, #a3e635)';
+                        tipColor  = '#a3e635';
+                        glowColor = 'rgba(163, 230, 53, 0.5)';
+                        break;
+                    case 'LOW':
+                        barColor  = 'linear-gradient(90deg, #ea580c, #fb923c)';
+                        tipColor  = '#fb923c';
+                        glowColor = 'rgba(251, 146, 60, 0.5)';
+                        break;
+                    default:
+                        barColor  = 'linear-gradient(90deg, #9f1239, #f43f5e)';
+                        tipColor  = '#f43f5e';
+                        glowColor = 'rgba(244, 63, 94, 0.5)';
+                        break;
+                }
+                this.energyFill.style.background = barColor;
+                this.energyFill.style.boxShadow  = `0 0 10px ${glowColor}`;
+                if (this.energyTip) {
+                    this.energyTip.style.background = tipColor;
+                    this.energyTip.style.boxShadow  = `0 0 8px ${tipColor}`;
+                }
+                if (this.energyPct) this.energyPct.style.color = tipColor;
 
-            // Tip position
-            if (this.energyTip) {
-                this.energyTip.style.background = tipColor;
-                this.energyTip.style.boxShadow  = `0 0 8px ${tipColor}`;
-                this.energyTip.style.left       = `calc(${pct}% - 4px)`;
-            }
-
-            if (this.energyPct) {
-                this.energyPct.textContent = `${Math.round(pct)}%`;
-                this.energyPct.style.color = tipColor;
-            }
-
-            // Low-energy pulsing class
-            const energyBar = document.getElementById('energy-bar-wrap');
-            if (energyBar) {
-                energyBar.classList.toggle('energy-pulse-low', tier === 'ZERO' || tier === 'LOW');
+                const energyBar = document.getElementById('energy-bar-wrap');
+                if (energyBar) {
+                    energyBar.classList.toggle('energy-pulse-low', tier === 'ZERO' || tier === 'LOW');
+                }
             }
         }
 
         // ── Shield HUD ──────────────────────────────────────────────────────
-        if (this.shieldCount) {
+        if (this.shieldCount && this._hudCache.shieldCharges !== shieldCharges) {
+            this._hudCache.shieldCharges = shieldCharges;
             this.shieldCount.textContent = shieldCharges > 0 ? `🛡×${shieldCharges}` : '';
             this.shieldCount.style.opacity = shieldCharges > 0 ? '1' : '0.3';
         }
         if (this.shieldActive) {
-            if (shieldIsActive) {
-                const remaining = Math.ceil(shieldTimer);
-                this.shieldActive.textContent = `🛡 ${remaining}s`;
-                this.shieldActive.classList.add('shield-active-glow');
-            } else {
-                this.shieldActive.textContent = '';
-                this.shieldActive.classList.remove('shield-active-glow');
+            const rem = shieldIsActive ? Math.ceil(shieldTimer) : 0;
+            if (this._hudCache.shieldRem !== rem) {
+                this._hudCache.shieldRem = rem;
+                if (rem > 0) {
+                    this.shieldActive.textContent = `🛡 ${rem}s`;
+                    this.shieldActive.classList.add('shield-active-glow');
+                } else {
+                    this.shieldActive.textContent = '';
+                    this.shieldActive.classList.remove('shield-active-glow');
+                }
             }
+        }
+    }
+
+    updateComboHUD(comboCount = 0) {
+        if (!this.comboHud || !this.hudComboVal) return;
+        if (this._hudCache.combo === comboCount) return;
+        this._hudCache.combo = comboCount;
+        if (comboCount >= 1) {
+            this.comboHud.classList.remove('hidden');
+            this.hudComboVal.textContent = `x${comboCount}`;
+        } else {
+            this.comboHud.classList.add('hidden');
+        }
+    }
+
+    updateBossHUD(boss = null) {
+        if (!this.bossHud) return;
+        if (!boss) {
+            if (this._hudCache.bossVisible !== false) {
+                this._hudCache.bossVisible = false;
+                this.bossHud.classList.add('hidden');
+            }
+            return;
+        }
+        if (this._hudCache.bossVisible !== true) {
+            this._hudCache.bossVisible = true;
+            this.bossHud.classList.remove('hidden');
+        }
+        const pct = Math.max(0, Math.min(100, Math.round((boss.hp / boss.maxHp) * 100)));
+        if (this._hudCache.bossName !== boss.name && this.bossHudName) {
+            this._hudCache.bossName = boss.name;
+            this.bossHudName.textContent = boss.name;
+        }
+        if (this._hudCache.bossPct !== pct) {
+            this._hudCache.bossPct = pct;
+            if (this.bossHudHpText) this.bossHudHpText.textContent = `${pct}%`;
+            if (this.bossBarFill) this.bossBarFill.style.width = `${pct}%`;
         }
     }
 
@@ -289,11 +370,16 @@ export class UIManager {
         if (activePowerUps?.doubleScore > 0) {
             pills.push(`<span class="pu-pill pu-double">⚡ 2x ${Math.ceil(activePowerUps.doubleScore)}s</span>`);
         }
-        if (activeWorld?.hasWind && Math.abs(windForce) > 0.05) {
+        if ((activeWorld?.hasWind || activeWorld?.hasCurrents) && Math.abs(windForce) > 0.05) {
             const dir = windForce > 0 ? '→' : '←';
-            pills.push(`<span class="pu-pill pu-wind">💨 ${dir}</span>`);
+            const icon = activeWorld.hasCurrents ? '🌊' : '💨';
+            pills.push(`<span class="pu-pill pu-wind">${icon} ${dir}</span>`);
         }
-        this.powerupHud.innerHTML = pills.join('');
+        const nextHtml = pills.join('');
+        if (this._hudCache.powerupHtml !== nextHtml) {
+            this._hudCache.powerupHtml = nextHtml;
+            this.powerupHud.innerHTML = nextHtml;
+        }
     }
 
     triggerLevelBanner(stageConfig) {

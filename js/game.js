@@ -30,6 +30,10 @@ import { GemManager } from './gems.js';
 import { getWorldById, getSavedWorldId } from './worlds.js';
 import { getSavedSkinId } from './skins.js';
 import { TutorialManager } from './tutorial.js';
+import { BossManager } from './boss.js';
+import { getModeById, getSavedModeId } from './modes.js';
+import { loadSettings, saveSettings, applySettingsToDOM } from './settings.js';
+import { FloatingText } from './coins.js';
 
 export const GAME_STATE = {
     MENU: 0,
@@ -65,12 +69,25 @@ export class GameEngine {
         this.rageBait = new RageBaitCoinManager();
         this.powerUps = new PowerUpManager();
         this.gems = new GemManager();
+        this.boss = new BossManager();
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
+        this.settings = loadSettings();
+        applySettingsToDOM(this.settings);
+        this.particles.setPerfMode(this.settings.performanceMode);
+
         this.activeWorld = getWorldById(getSavedWorldId());
+        this.activeMode = getModeById(getSavedModeId());
         this.activeSkinId = getSavedSkinId();
         this.streakBonusMult = 1.0;
         this.windTimer = 0;
+        this.timeAttackRemaining = null;
+        this.comboCount = 0;
+        this.comboTimer = 0;
+        this.maxCombo = 0;
+        this.nearMissCount = 0;
+        this.floatingTexts = [];
+        this._lastRunPayload = null;
         this._lastRunOptions = {};
         this.availableGems = 0;
         this.gemsSpentThisRun = 0;
@@ -123,6 +140,7 @@ export class GameEngine {
 
         this.initCanvasScale();
         this.bindEvents();
+        this._bindSettingsControls();
         this._bindTouchControls();
         this._bindBackGuard();
         this._bindRotateHint();
@@ -135,7 +153,8 @@ export class GameEngine {
             const vw = window.innerWidth;
             const vh = window.innerHeight;
             const scale = Math.min(1, vw / CONFIG.CANVAS_WIDTH, vh / CONFIG.CANVAS_HEIGHT);
-            const dpr = window.devicePixelRatio || 1;
+            const maxDpr = this.settings?.performanceMode ? 1.5 : 2;
+            const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
             this.container.style.width = `${CONFIG.CANVAS_WIDTH * scale}px`;
             this.container.style.height = `${CONFIG.CANVAS_HEIGHT * scale}px`;
@@ -145,6 +164,7 @@ export class GameEngine {
             this.canvas.height = CONFIG.CANVAS_HEIGHT * dpr;
             this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         };
+        this._resizeCanvas = resize;
         window.addEventListener('resize', resize);
         window.addEventListener('orientationchange', () => setTimeout(resize, 120));
         document.addEventListener('fullscreenchange', resize);
@@ -168,10 +188,10 @@ export class GameEngine {
             }
 
             if (this.state === GAME_STATE.PLAYING && !this.isPaused) {
-                if (e.code === 'ArrowLeft')  this.keys.left  = true;
-                if (e.code === 'ArrowRight') this.keys.right = true;
-                if (e.code === 'ArrowUp')    this.keys.jump  = true;
-                if (e.code === 'ArrowDown')  this.keys.down  = true;
+                if (e.code === 'ArrowLeft'  || e.code === 'KeyA') this.keys.left  = true;
+                if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
+                if (e.code === 'ArrowUp'    || e.code === 'KeyW') this.keys.jump  = true;
+                if (e.code === 'ArrowDown'  || e.code === 'KeyS') this.keys.down  = true;
             }
         });
 
@@ -179,10 +199,22 @@ export class GameEngine {
             if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
                 e.preventDefault();
             }
-            if (e.code === 'ArrowLeft')  this.keys.left  = false;
-            if (e.code === 'ArrowRight') this.keys.right = false;
-            if (e.code === 'ArrowUp')    this.keys.jump  = false;
-            if (e.code === 'ArrowDown')  this.keys.down  = false;
+            if (e.code === 'ArrowLeft'  || e.code === 'KeyA') this.keys.left  = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
+            if (e.code === 'ArrowUp'    || e.code === 'KeyW') this.keys.jump  = false;
+            if (e.code === 'ArrowDown'  || e.code === 'KeyS') this.keys.down  = false;
+        });
+
+        // Auto-pause cleanly when tab/app goes to background
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden && this.state === GAME_STATE.PLAYING && !this.isPaused) {
+                this._togglePause();
+            }
+        });
+        window.addEventListener('blur', () => {
+            if (this.state === GAME_STATE.PLAYING && !this.isPaused) {
+                this._togglePause();
+            }
         });
 
         document.getElementById('start-btn')?.addEventListener('click', () => {
@@ -236,6 +268,48 @@ export class GameEngine {
         document.getElementById('revive-skip-btn')?.addEventListener('click', () => {
             if (this.state === GAME_STATE.REVIVE) this._skipRevive();
         });
+
+        document.getElementById('save-retry-btn')?.addEventListener('click', () => {
+            if (this._lastRunPayload && !this._runSaved) {
+                this._persistRun(this._lastRunPayload);
+            }
+        });
+    }
+
+    _bindSettingsControls() {
+        const layoutEl  = document.getElementById('set-touch-layout');
+        const sizeEl    = document.getElementById('set-touch-size');
+        const opacityEl = document.getElementById('set-touch-opacity');
+        const hapticsEl = document.getElementById('set-haptics');
+        const motionEl  = document.getElementById('set-reduced-motion');
+        const perfEl    = document.getElementById('set-perf-mode');
+
+        const syncInputs = () => {
+            if (layoutEl)  layoutEl.value = this.settings.touchLayout;
+            if (sizeEl)    sizeEl.value = this.settings.touchSize;
+            if (opacityEl) opacityEl.value = String(this.settings.touchOpacity);
+            if (hapticsEl) hapticsEl.checked = this.settings.haptics;
+            if (motionEl)  motionEl.checked = this.settings.reducedMotion;
+            if (perfEl)    perfEl.checked = this.settings.performanceMode;
+        };
+        syncInputs();
+
+        const onChange = () => {
+            this.settings = saveSettings({
+                touchLayout:     layoutEl ? layoutEl.value : this.settings.touchLayout,
+                touchSize:       sizeEl ? sizeEl.value : this.settings.touchSize,
+                touchOpacity:    opacityEl ? Number(opacityEl.value) : this.settings.touchOpacity,
+                haptics:         hapticsEl ? hapticsEl.checked : this.settings.haptics,
+                reducedMotion:   motionEl ? motionEl.checked : this.settings.reducedMotion,
+                performanceMode: perfEl ? perfEl.checked : this.settings.performanceMode
+            });
+            this.particles.setPerfMode(this.settings.performanceMode);
+            if (this._resizeCanvas) this._resizeCanvas();
+        };
+
+        [layoutEl, sizeEl, opacityEl, hapticsEl, motionEl, perfEl].forEach(el => {
+            el?.addEventListener('change', onChange);
+        });
     }
 
     _bindTouchControls() {
@@ -276,7 +350,7 @@ export class GameEngine {
                 btn.classList.add('active');
 
                 if (!sound.initialized) sound.ensureAudioContext();
-                if (haptic && navigator.vibrate) {
+                if (haptic && this.settings?.haptics && navigator.vibrate) {
                     try { navigator.vibrate(10); } catch (err) {}
                 }
 
@@ -426,9 +500,17 @@ export class GameEngine {
         }
         const opts = this._lastRunOptions || {};
         this.activeWorld = getWorldById(opts.worldId || getSavedWorldId());
+        this.activeMode = getModeById(opts.modeId || getSavedModeId());
         this.activeSkinId = opts.skinId || getSavedSkinId();
         this.streakBonusMult = (opts.currentStreak || 0) >= 3 ? 1.10 : 1.0;
         this.windTimer = 0;
+        this.timeAttackRemaining = this.activeMode.duration > 0 ? this.activeMode.duration : null;
+        this.comboCount = 0;
+        this.comboTimer = 0;
+        this.maxCombo = 0;
+        this.nearMissCount = 0;
+        this.floatingTexts = [];
+        this._lastRunPayload = null;
 
         if (this._isTouchDevice()) {
             this._requestFullscreen();
@@ -449,6 +531,7 @@ export class GameEngine {
         this.rageBait.reset(sound);
         this.powerUps.reset();
         this.gems.reset();
+        this.boss.reset();
         this.availableGems = Math.max(0, Math.floor(opts.totalGems || 0));
         this.gemsSpentThisRun = 0;
         this.revivesUsed = 0;
@@ -456,9 +539,14 @@ export class GameEngine {
         this.pendingDeathReason = '';
         if (this.reviveOverlay) this.reviveOverlay.classList.add('hidden');
         this.ui.updateGemHUD(this.availableGems);
+        this.ui.updateComboHUD(0);
+        this.ui.updateBossHUD(null);
         this.spaceBackground.setWorld(this.activeWorld.id);
         this.spaceBackground.setWindForce(0);
-        this.energy.reset();
+        this.energy.reset({
+            energyDrainMult: this.activeMode.energyDrainMult,
+            allowShields: this.activeMode.allowShields
+        });
         this.tutorialPaused = false;
         this.tutorial.start(Boolean(opts.forceTutorial));
         this._clearTouchInputs();
@@ -590,6 +678,12 @@ export class GameEngine {
         const intervalCoins    = [...this.energy.intervalCoins];
         const shieldCharges    = this.energy.shieldCharges;
         const shieldsGranted   = this.energy.milestonesGranted.size;
+        const maxCombo         = this.maxCombo;
+        const nearMissCount    = this.nearMissCount;
+        const bossesDefeated   = this.boss.defeatedCount;
+        const modeId           = this.activeMode.id;
+        const modeName         = this.activeMode.name;
+        const recordsToLeaderboard = this.activeMode.recordsToLeaderboard;
 
         setTimeout(() => {
             this.ui.showGameOver(
@@ -601,14 +695,21 @@ export class GameEngine {
                 totalCoins,
                 intervalCoins,
                 shieldCharges,
-                shieldsGranted
+                shieldsGranted,
+                {
+                    maxCombo,
+                    nearMissCount,
+                    bossesDefeated,
+                    gemsCollected,
+                    modeName,
+                    recordsToLeaderboard
+                }
             );
         }, 400);
 
         // ── Firebase: save run once ───────────────────────────────────────────
         if (!this._runSaved) {
-            this._runSaved = true;
-            this._persistRun({
+            this._lastRunPayload = {
                 score:               finalScore,
                 coinsCollected:      totalCoins,
                 gemsCollected,
@@ -617,18 +718,27 @@ export class GameEngine {
                 highestStageName:    stageName,
                 survivalTime:        Math.round(survivalTime),
                 stageWiseCoinAnalytics: intervalCoins,
-                gameStatus:          'completed'
-            });
+                gameStatus:          'completed',
+                mode:                modeId,
+                maxCombo,
+                nearMissCount,
+                bossesDefeated,
+                recordsToLeaderboard
+            };
+            this._persistRun(this._lastRunPayload);
         }
     }
 
-    /** Saves run to Firestore. Silently ignores failures (non-game-breaking). */
+    /** Saves run to Firestore. Provides safe retry on failure without duplicating. */
     async _persistRun(runData) {
+        if (this._runSaved) return;
         try {
             const user = getCurrentUser();
             if (!user) return; // No authenticated user; skip silently
 
             const { isNewBest } = await saveGameRun(user.uid, runData);
+            this._runSaved = true;
+            if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.add('hidden');
 
             // Update the HUD "BEST" value if we set a new record
             if (isNewBest) {
@@ -642,7 +752,7 @@ export class GameEngine {
             }
         } catch (err) {
             console.error('[GameEngine] Failed to save run to Firestore:', err.message);
-            // Show a non-intrusive toast so the player knows
+            if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.remove('hidden');
             this._showSaveError();
         }
     }
@@ -672,6 +782,7 @@ export class GameEngine {
     }
 
     _triggerShake(intensity, duration) {
+        if (this.settings?.reducedMotion) return;
         this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
         this.shakeTimer = Math.max(this.shakeTimer, duration);
     }
@@ -715,9 +826,32 @@ export class GameEngine {
         }
 
         if (this.state === GAME_STATE.PLAYING) {
-            // Mars Storm periodic wind gusts (cycles every 10s, active for 4s)
+            // Time Attack countdown
+            if (this.timeAttackRemaining !== null) {
+                this.timeAttackRemaining -= dt;
+                if (this.timeAttackRemaining <= 0) {
+                    this.timeAttackRemaining = 0;
+                    this.score += 1000;
+                    this._finalizeGameOver('TIME UP! Mission Complete (+1,000 Bonus)!');
+                    return;
+                }
+            }
+
+            // Combo decay timer
+            if (this.comboTimer > 0) {
+                this.comboTimer -= dt;
+                if (this.comboTimer <= 0) {
+                    this.comboCount = 0;
+                }
+            }
+            for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+                this.floatingTexts[i].update(dt);
+                if (!this.floatingTexts[i].alive) this.floatingTexts.splice(i, 1);
+            }
+
+            // Mars Storm wind gusts OR Abyss Ocean telegraphed currents (cycles every 10s, active for 4s)
             let windForce = 0;
-            if (this.activeWorld.hasWind) {
+            if (this.activeWorld.hasWind || this.activeWorld.hasCurrents) {
                 this.windTimer += dt;
                 const cycle = this.windTimer % 10;
                 if (cycle < 4) {
@@ -746,8 +880,10 @@ export class GameEngine {
                 this.coins
             );
 
-            const hazardSpeedMult = this.activeWorld.hazardSpeedMult * this.powerUps.hazardSpeedMultiplier;
-            this.difficulty.update(dt, this.particles, this.platform, sound, hazardSpeedMult);
+            const hazardSpeedMult = this.activeWorld.hazardSpeedMult
+                * this.activeMode.hazardSpeedMult
+                * this.powerUps.hazardSpeedMultiplier;
+            this.difficulty.update(dt, this.particles, this.platform, sound, hazardSpeedMult, this.activeWorld.id);
 
             if (this.difficulty.levelJustChanged) {
                 this.ui.triggerLevelBanner(this.difficulty.currentStage);
@@ -757,6 +893,7 @@ export class GameEngine {
 
             const scoreMultiplier = (1 + (this.difficulty.currentStageIndex * 0.5))
                 * this.powerUps.scoreMultiplier
+                * this.activeMode.scoreMult
                 * this.streakBonusMult;
             this.score += dt * 100 * scoreMultiplier;
 
@@ -787,7 +924,33 @@ export class GameEngine {
                 this.particles
             );
             if (coinResult.score > 0) {
-                this.score += coinResult.score * this.activeWorld.coinMult * this.powerUps.scoreMultiplier;
+                this.score += coinResult.score * this.activeWorld.coinMult * this.activeMode.scoreMult * this.powerUps.scoreMultiplier;
+                this.boss.fireCounterBolt(
+                    this.player.x + this.player.width / 2,
+                    this.player.y + this.player.height / 2
+                );
+            }
+
+            // Boss Encounter Update
+            const bossRes = this.boss.update(
+                dt,
+                this.difficulty.survivalTime,
+                this.activeWorld.id,
+                playerHitbox,
+                this.energy,
+                sound,
+                this.particles,
+                null,
+                () => {
+                    this.score += 1500;
+                    this.availableGems += 1;
+                    this.coins.totalCollected += 5;
+                    this.ui.updateGemHUD(this.availableGems);
+                }
+            );
+            if (bossRes.hitPlayer) {
+                this.gameOver(`Defeated by ${bossRes.bossName}!`);
+                return;
             }
 
             this.rageBait.update(
@@ -842,7 +1005,22 @@ export class GameEngine {
                         this.energy.tryActivateShield();
                     }
 
-                    if (this.player.checkNearMiss(hazardHitbox, sound)) {
+                    if (this.player.checkNearMiss(hazard, hazardHitbox, sound)) {
+                        this.nearMissCount++;
+                        this.comboCount++;
+                        this.comboTimer = 3.5;
+                        this.maxCombo = Math.max(this.maxCombo, this.comboCount);
+                        const bonus = 50 * this.comboCount;
+                        this.score += bonus;
+                        const label = this.comboCount > 1
+                            ? `PERFECT DODGE! x${this.comboCount} (+${bonus})`
+                            : `PERFECT DODGE! +${bonus}`;
+                        this.floatingTexts.push(new FloatingText(
+                            this.player.x + this.player.width / 2,
+                            this.player.y - 18,
+                            label,
+                            this.comboCount >= 3 ? '#facc15' : '#38bdf8'
+                        ));
                         this._triggerShake(4, 0.16);
                     }
                 }
@@ -856,8 +1034,11 @@ export class GameEngine {
                 this.energy,
                 this.energy.shieldCharges,
                 this.energy.shieldActive,
-                this.energy.shieldTimer
+                this.energy.shieldTimer,
+                this.timeAttackRemaining
             );
+            this.ui.updateComboHUD(this.comboCount);
+            this.ui.updateBossHUD(this.boss.boss);
             this.ui.updatePowerUpHUD(this.powerUps.active, this.activeWorld, windForce);
             this.tutorial.update(dt, this.difficulty.hazards.length > 0);
 
@@ -923,6 +1104,10 @@ export class GameEngine {
             this.gems.draw(this.ctx);
             this.powerUps.draw(this.ctx);
             this.rageBait.draw(this.ctx, this.player);
+            this.boss.draw(this.ctx, this.settings?.performanceMode);
+            for (const ft of this.floatingTexts) {
+                ft.draw(this.ctx);
+            }
         }
 
         this.difficulty.draw(this.ctx);

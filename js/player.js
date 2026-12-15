@@ -218,10 +218,10 @@ export class Player {
     }
 
     /**
-     * Check if a hazard is very close (near miss). Plays whoa/yikes sound.
+     * Check if a hazard is very close (near miss). Marks hazard so it counts once.
      */
-    checkNearMiss(hazardHitbox, sound) {
-        if (this.nearMissCooldown > 0) return false;
+    checkNearMiss(hazard, hazardHitbox, sound) {
+        if (!hazard || hazard._nearMissed || this.nearMissCooldown > 0) return false;
         const playerHB = this.getHitbox();
 
         // Expand player hitbox by 20px for near-miss zone
@@ -238,8 +238,9 @@ export class Player {
             expanded.y < hazardHitbox.y + hazardHitbox.height &&
             expanded.y + expanded.height > hazardHitbox.y
         ) {
+            hazard._nearMissed = true;
             sound.playNearMiss();
-            this.nearMissCooldown = 3;
+            this.nearMissCooldown = 0.45;
             return true;
         }
         return false;
