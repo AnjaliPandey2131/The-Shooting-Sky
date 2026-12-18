@@ -578,43 +578,43 @@ export function initMissionShell(containerEl, callbacks = {}) {
                 </div>
 
                 <!-- ROUTE 6: 06_game_result -->
-                <div id="ms-view-result" class="hidden max-w-3xl w-full mx-auto py-2">
+                <div id="ms-view-result" class="hidden max-w-3xl w-full mx-auto">
                     <div class="rounded-lg overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low border border-solar-amber/60 shadow-2xl">
                         <!-- Top Outcome Header -->
-                        <div class="p-6 md:p-8 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col items-center text-center gap-3">
+                        <div class="p-4 sm:p-5 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col items-center text-center gap-1.5">
                             <div class="flex flex-wrap items-center justify-center gap-2">
-                                <span id="ms-res-outcome-badge" class="px-3 py-1 rounded-full bg-solar-amber text-dark-surface font-mono text-mono-sm uppercase">MISSION COMPLETE</span>
-                                <span id="ms-res-rating-badge" class="px-3 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-cosmic-teal/50 font-mono text-mono-sm text-cosmic-teal uppercase">RATING —</span>
+                                <span id="ms-res-outcome-badge" class="px-2.5 py-0.5 rounded-full bg-solar-amber text-dark-surface font-mono text-mono-sm uppercase">MISSION COMPLETE</span>
+                                <span id="ms-res-rating-badge" class="px-2.5 py-0.5 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-cosmic-teal/50 font-mono text-mono-sm text-cosmic-teal uppercase">RATING —</span>
                             </div>
-                            <h1 id="ms-res-score" class="font-display text-display-md-mobile md:text-display-lg text-solar-amber tabular-nums">0</h1>
+                            <h1 id="ms-res-score" class="font-display text-3xl sm:text-4xl font-bold text-solar-amber tabular-nums leading-tight">0</h1>
                             <p id="ms-res-subtitle" class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Classic Survival · Earth Orbit</p>
                             <p id="ms-res-reason" class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
                         </div>
 
                         <!-- Run Telemetry Grid -->
-                        <div class="p-6 md:p-8 flex flex-col gap-6">
-                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                        <div class="p-4 sm:p-5 flex flex-col gap-3.5">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                                <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Survival Duration</span>
-                                    <span id="ms-res-time" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">00:00</span>
+                                    <span id="ms-res-time" class="font-mono text-lg sm:text-xl font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">00:00</span>
                                 </div>
-                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Stage Reached</span>
-                                    <span id="ms-res-stage" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">LVL 1</span>
+                                    <span id="ms-res-stage" class="font-mono text-lg sm:text-xl font-bold text-light-on-surface dark:text-dark-on-surface tabular-nums">LVL 1</span>
                                 </div>
-                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Coins Collected</span>
-                                    <span id="ms-res-coins" class="font-mono text-mono-lg text-solar-amber tabular-nums">+0</span>
+                                    <span id="ms-res-coins" class="font-mono text-lg sm:text-xl font-bold text-solar-amber tabular-nums">+0</span>
                                 </div>
-                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">XP Earned</span>
-                                    <span id="ms-res-xp" class="font-mono text-mono-lg text-cosmic-teal tabular-nums">+0</span>
+                                    <span id="ms-res-xp" class="font-mono text-lg sm:text-xl font-bold text-cosmic-teal tabular-nums">+0</span>
                                 </div>
-                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Max Combo / Near Miss</span>
                                     <span id="ms-res-combo" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">x0 · 0</span>
                                 </div>
-                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sync Status</span>
                                     <div class="flex items-center gap-2">
                                         <span id="ms-res-sync" class="font-mono text-mono-sm text-cosmic-teal uppercase">SAVING…</span>
@@ -624,14 +624,14 @@ export function initMissionShell(containerEl, callbacks = {}) {
                             </div>
 
                             <!-- Progression Updates (Level Up / Achievements) -->
-                            <div id="ms-res-progression" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+                            <div id="ms-res-progression" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
 
                             <!-- Action Buttons -->
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                                <button type="button" id="ms-res-play-again-btn" class="w-full py-3.5 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg text-center hover:opacity-95 transition-opacity">Play Again</button>
-                                <button type="button" id="ms-res-dashboard-btn" class="w-full py-3.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg text-center hover:border-cosmic-teal transition-colors">Return to Dashboard</button>
-                                <button type="button" id="ms-res-briefing-btn" class="w-full py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center hover:border-cosmic-teal transition-colors">Change Loadout</button>
-                                <button type="button" id="ms-res-leaderboard-btn" class="w-full py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center hover:border-cosmic-teal transition-colors">View Leaderboard</button>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                <button type="button" id="ms-res-play-again-btn" class="w-full py-2.5 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg text-center hover:opacity-95 transition-opacity">Play Again</button>
+                                <button type="button" id="ms-res-dashboard-btn" class="w-full py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg text-center hover:border-cosmic-teal transition-colors">Return to Dashboard</button>
+                                <button type="button" id="ms-res-briefing-btn" class="w-full py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center hover:border-cosmic-teal transition-colors">Change Loadout</button>
+                                <button type="button" id="ms-res-leaderboard-btn" class="w-full py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center hover:border-cosmic-teal transition-colors">View Leaderboard</button>
                             </div>
                         </div>
                     </div>
@@ -957,7 +957,7 @@ export function updateMissionShellData({ user, profile, recentRuns = [], gameSta
     _setText('#ms-metric-best', bestScore > 0 ? bestScore.toLocaleString() : '—');
     _setText('#ms-metric-best-sub', `${world.name} · ${mode.name}`);
     _setText('#ms-metric-coins', totalCoins.toLocaleString());
-    _setText('#ms-metric-gems-sub', `${totalGems.toLocaleString()} Gems Available`);
+    _setText('#ms-metric-gems-sub', `${totalGems.toLocaleString()} ${totalGems === 1 ? 'Gem' : 'Gems'} Available`);
     _setText('#ms-metric-games', totalGames.toLocaleString());
     _setText('#ms-metric-time-sub', `${totalTime} Total Flight`);
     _setText('#ms-metric-stage', highestStage > 0 ? `Stage ${highestStage}` : '—');
@@ -1031,7 +1031,7 @@ export function updateMissionShellData({ user, profile, recentRuns = [], gameSta
     const pXpFill = _root.querySelector('#ms-prof-xp-fill');
     if (pXpFill) pXpFill.style.width = `${lvl.progressPct.toFixed(1)}%`;
     _setText('#ms-prof-coins', totalCoins.toLocaleString());
-    _setText('#ms-prof-gems', `${totalGems.toLocaleString()} Gems`);
+    _setText('#ms-prof-gems', `${totalGems.toLocaleString()} ${totalGems === 1 ? 'Gem' : 'Gems'}`);
     _setText('#ms-prof-loadout', mode.name);
     _setText('#ms-prof-world', `${world.name} Sector`);
     _setText('#ms-prof-best', bestScore.toLocaleString());

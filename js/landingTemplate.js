@@ -49,7 +49,7 @@ export const LANDING_HTML = `
         </button>
 
         <!-- Theme Switch -->
-        <button id="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme between Midnight Space and Solar Sky" class="inline-flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-label-sm font-label hover:border-light-primary dark:hover:border-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary">
+        <button id="theme-toggle" data-theme-toggle type="button" aria-label="Switch theme between Midnight Space and Solar Sky" class="inline-flex items-center gap-2 px-3 py-2 rounded bg-light-surface-container-low dark:bg-dark-surface-container-low text-light-on-surface dark:text-dark-on-surface border border-light-outline-variant dark:border-dark-outline-variant text-label-sm font-label whitespace-nowrap shrink-0 hover:border-light-primary dark:hover:border-dark-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dark-primary">
           <svg class="w-4 h-4 text-solar-amber" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
           </svg>
@@ -89,7 +89,7 @@ export const LANDING_HTML = `
     <!-- =================================================================== -->
     <!-- 1. FULL-WIDTH CINEMATIC HERO — EARTH FROM SPACE & COSMIC HORIZON    -->
     <!-- =================================================================== -->
-    <section id="hero" aria-label="Shooting Sky Cinematic Hero" class="relative min-h-[760px] lg:min-h-[860px] w-full overflow-hidden bg-dark-surface-dim text-ice-white flex items-center justify-center">
+    <section id="hero" aria-label="Shooting Sky Cinematic Hero" class="relative min-h-[620px] lg:min-h-[calc(100vh-5rem)] w-full overflow-hidden bg-dark-surface-dim text-ice-white flex items-center justify-center">
       <!-- Clean Text-Free Space Backdrop Video + Planetary Fallback (Parallax Layer) -->
       <video data-parallax="0.16" autoplay loop muted playsinline preload="auto" poster="https://lh3.googleusercontent.com/aida/ALJJyrDvYGTbJsa-Vkv-tZF6k-wkvlCVTCGkut_8dVNk8-BdGZEi6p2_erhDfBUqld-6KPwcnt2t6zOu4fuR4nILMioRD6Wqy0uUaxC7UxvGTktPVPkYI6spk7eEM69hNP7VL9KHgpm6GCdsaIKmYpDgkrv7f4HJUyN46qnS5qLTAtKackyviVQGOe8WcTqHlXoHxJNE8IctFlfl_LayijxTeZkudgPjJH5tPcuhSWf3JIVBlSla3pP1O5x9yYXyWVfO" class="absolute inset-0 w-full h-[112%] -top-[6%] object-cover object-center opacity-85 pointer-events-none will-change-transform" aria-hidden="true" data-stitch-original-poster="2ff857febbd0d2b2===../../images/hero_planet_horizon.jpg">
 </video>
@@ -120,7 +120,7 @@ export const LANDING_HTML = `
       </svg>
 
       <!-- Centered Cinematic Hero Copy & Actions -->
-      <div class="relative z-10 max-w-4xl mx-auto w-full px-5 md:px-8 py-20 lg:py-28 text-center flex flex-col items-center">
+      <div class="relative z-10 max-w-4xl mx-auto w-full px-5 md:px-8 pt-16 pb-20 lg:pt-20 lg:pb-24 text-center flex flex-col items-center">
         <h1 class="hero-stagger hero-stagger-1 font-display text-display-lg-mobile md:text-display-lg tracking-tight text-ice-white uppercase" data-design-text-token="display-lg">
           SHOOTING SKY
         </h1>
