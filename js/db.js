@@ -216,6 +216,16 @@ export async function fetchLeaderboard(topN = 20, modeKey = 'classic') {
     return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
+export async function fetchXpLeaderboard(limitCount = 20) {
+    const q = query(
+        publicProfilesCol(),
+        orderBy('totalXP', 'desc'),
+        limit(limitCount)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
+}
+
 // ── Save a completed game run ─────────────────────────────────────────────────
 /**
  * Saves the game result atomically.

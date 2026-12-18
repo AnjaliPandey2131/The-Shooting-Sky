@@ -7,6 +7,7 @@
 import {
     fetchLeaderboard,
     fetchDailySeedLeaderboard,
+    fetchXpLeaderboard,
     fetchComparableFriendsLeaderboard,
     findPlayerByFriendId,
     sendFriendRequest,
@@ -17,6 +18,7 @@ import {
     fetchMyFriends,
     removeFriend
 } from './db.js';
+import { getLevelFromXp } from './progression.js';
 import { WORLDS } from './worlds.js';
 import { resolveGameConfig } from './gameRegistry.js';
 import { getTodaySeedKey } from './seed.js';
@@ -52,6 +54,7 @@ export function getSocialViewsHTML() {
                 <button type="button" data-glb-mode="time_attack" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Time Attack</button>
                 <button type="button" data-glb-mode="challenge" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Challenge</button>
                 <button type="button" data-glb-mode="daily_seed" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Daily Seed</button>
+                <button type="button" data-glb-mode="xp" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Levels &amp; XP</button>
             </div>
 
             <!-- Highlighted Current Player Position -->
@@ -74,8 +77,8 @@ export function getSocialViewsHTML() {
                             <tr class="border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container">
                                 <th class="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">RANK</th>
                                 <th class="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">PILOT</th>
-                                <th class="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hidden sm:table-cell">STAGE</th>
-                                <th class="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right">SCORE</th>
+                                <th id="ms-glb-col3" class="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hidden sm:table-cell">STAGE</th>
+                                <th id="ms-glb-col4" class="py-3 px-4 font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-right">SCORE</th>
                             </tr>
                         </thead>
                         <tbody id="ms-glb-tbody" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
@@ -261,12 +264,20 @@ export async function loadGlobalLeaderboard() {
         classic: 'Classic Survival',
         time_attack: 'Time Attack',
         challenge: 'Challenge Mode',
-        daily_seed: `Daily Seed (${getTodaySeedKey()})`
+        daily_seed: `Daily Seed (${getTodaySeedKey()})`,
+        xp: 'Pilot Levels & Total XP'
     };
+    const col3 = _root.querySelector('#ms-glb-col3');
+    const col4 = _root.querySelector('#ms-glb-col4');
+    if (col3) col3.textContent = _globalMode === 'xp' ? 'LEVEL & TITLE' : 'STAGE';
+    if (col4) col4.textContent = _globalMode === 'xp' ? 'TOTAL XP' : 'SCORE';
+
     if (subtitle) {
         subtitle.textContent = _globalMode === 'daily_seed'
             ? `Daily Seed Rankings · ${getTodaySeedKey()}`
-            : 'Global Top 20 · Separate Mode Rankings';
+            : _globalMode === 'xp'
+                ? 'Global Top 20 · Pilot Level & XP Rankings'
+                : 'Global Top 20 · Separate Mode Rankings';
     }
     if (yourName) yourName.textContent = `${_ctx.profile?.displayName || _ctx.user?.displayName || 'Pilot'} (You)`;
     if (yourMode) yourMode.textContent = modeLabels[_globalMode] || 'Classic Survival';
@@ -278,10 +289,12 @@ export async function loadGlobalLeaderboard() {
     try {
         const rows = _globalMode === 'daily_seed'
             ? await fetchDailySeedLeaderboard(getTodaySeedKey(), 20)
-            : await fetchLeaderboard(20, _globalMode);
+            : _globalMode === 'xp'
+                ? await fetchXpLeaderboard(20)
+                : await fetchLeaderboard(20, _globalMode);
 
         if (!rows || rows.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" class="py-8 px-4 text-center text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No scores recorded in ${modeLabels[_globalMode]} yet. Be the first!</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="4" class="py-8 px-4 text-center text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No entries recorded in ${modeLabels[_globalMode]} yet.</td></tr>`;
             return;
         }
 
@@ -295,6 +308,19 @@ export async function loadGlobalLeaderboard() {
             const rankColor = rankNum === 1 ? 'text-solar-amber' : rankNum === 2 ? 'text-light-on-surface dark:text-dark-on-surface' : rankNum === 3 ? 'text-light-primary dark:text-dark-primary' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant';
             const rowBg = isSelf ? 'bg-cosmic-teal/10' : '';
             const pilotName = _esc(r.displayName || 'Space Traveller') + (isSelf ? ' (You)' : '');
+
+            if (_globalMode === 'xp') {
+                const totalXp = r.totalXP || 0;
+                const lvlInfo = getLevelFromXp(totalXp);
+                const levelBadge = `<span class="px-2 py-0.5 rounded-sm bg-solar-amber/15 border border-solar-amber/40 font-mono text-mono-sm text-solar-amber">LVL ${lvlInfo.level}</span> <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${_esc(lvlInfo.title)}</span>`;
+                return `<tr class="${rowBg}">
+                    <td class="py-3 px-4 font-mono text-mono-md ${rankColor} tabular-nums">${rankLabel}</td>
+                    <td class="py-3 px-4 font-title text-title-md ${isSelf ? 'text-cosmic-teal' : 'text-light-on-surface dark:text-dark-on-surface'}">${pilotName}</td>
+                    <td class="py-3 px-4 hidden sm:table-cell">${levelBadge}</td>
+                    <td class="py-3 px-4 font-mono text-mono-md ${rankNum === 1 || isSelf ? 'text-solar-amber' : 'text-light-on-surface dark:text-dark-on-surface'} text-right tabular-nums">${totalXp.toLocaleString()} XP</td>
+                </tr>`;
+            }
+
             const stageTxt = r.highestStage ? `Stage ${r.highestStage}` : '—';
             return `<tr class="${rowBg}">
                 <td class="py-3 px-4 font-mono text-mono-md ${rankColor} tabular-nums">${rankLabel}</td>
@@ -306,10 +332,22 @@ export async function loadGlobalLeaderboard() {
 
         if (myIdx >= 0) {
             if (yourRank) yourRank.textContent = `#${myIdx + 1}`;
-            if (yourScore) yourScore.textContent = (rows[myIdx].bestScore || 0).toLocaleString();
+            if (_globalMode === 'xp') {
+                const myXp = rows[myIdx].totalXP || 0;
+                const myLvl = getLevelFromXp(myXp);
+                if (yourMode) yourMode.textContent = `LVL ${myLvl.level} · ${myLvl.title}`;
+                if (yourScore) yourScore.textContent = `${myXp.toLocaleString()} XP`;
+            } else {
+                if (yourScore) yourScore.textContent = (rows[myIdx].bestScore || 0).toLocaleString();
+            }
         } else {
             if (yourRank) yourRank.textContent = 'Top 20+';
-            if (yourScore && _globalMode === 'classic' && (_ctx.profile?.bestScore || 0) > 0) {
+            if (_globalMode === 'xp') {
+                const myXp = _ctx.profile?.xp || 0;
+                const myLvl = getLevelFromXp(myXp);
+                if (yourMode) yourMode.textContent = `LVL ${myLvl.level} · ${myLvl.title}`;
+                if (yourScore) yourScore.textContent = `${myXp.toLocaleString()} XP`;
+            } else if (yourScore && _globalMode === 'classic' && (_ctx.profile?.bestScore || 0) > 0) {
                 yourScore.textContent = _ctx.profile.bestScore.toLocaleString();
             }
         }

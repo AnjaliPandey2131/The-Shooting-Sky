@@ -593,7 +593,7 @@ export class GameEngine {
         this.floatingPlatforms.reset();
         const seedRng = this.activeMode.id === 'daily_seed' ? createSeededRng(getTodaySeedKey()) : null;
         this.difficulty.reset(seedRng);
-        this.ghost.reset(opts.rivalGhost || loadLocalBestGhost());
+        this.ghost.reset(null);
         this.coins.reset();
         this.rageBait.reset(sound);
         this.powerUps.reset();
@@ -1372,9 +1372,7 @@ export class GameEngine {
         this.difficulty.draw(this.ctx);
 
         if (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.MENU) {
-            if (this.state === GAME_STATE.PLAYING) {
-                this.ghost.draw(this.ctx);
-            }
+            // PB Ghost disabled during gameplay per user request
             const shieldActive = (this.state === GAME_STATE.PLAYING) && this.energy.shieldActive;
             this.player.draw(this.ctx, this.energy, shieldActive, this.activeSkinId);
         }
