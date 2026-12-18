@@ -56,6 +56,8 @@ export class GameEngine {
     constructor(options = {}) {
         this._onGameOverCb = options.onGameOver || null;
         this._onReturnToDashboardCb = options.onReturnToDashboard || null;
+        this._onShowResultCb = options.onShowResult || null;
+        this._onResultSaveUpdateCb = options.onResultSaveUpdate || null;
 
         this.canvas = document.getElementById('gameCanvas');
         this.ctx = this.canvas.getContext('2d');
@@ -754,16 +756,20 @@ export class GameEngine {
         const xpPreview = Math.round((25 + finalScore / 120 + survivalTime * 1.2 + totalCoins * 4) * 1.2 + (success ? cfg.xpBonus : 0));
 
         setTimeout(() => {
-            this.ui.showExpeditionResult({
-                success,
-                reason,
-                cfg,
-                elapsed: exp.elapsed,
-                progress: exp.progress,
-                coinsCollected: totalCoins,
-                energyRemaining: exp.energy,
-                xpEarned: xpPreview
-            });
+            if (this._onShowResultCb && this._lastRunPayload) {
+                this._onShowResultCb({ ...this._lastRunPayload, reason, isExpedition: true });
+            } else {
+                this.ui.showExpeditionResult({
+                    success,
+                    reason,
+                    cfg,
+                    elapsed: exp.elapsed,
+                    progress: exp.progress,
+                    coinsCollected: totalCoins,
+                    energyRemaining: exp.energy,
+                    xpEarned: xpPreview
+                });
+            }
         }, 420);
 
         if (!this._runSaved) {
@@ -832,25 +838,29 @@ export class GameEngine {
         const recordsToLeaderboard = this.activeMode.recordsToLeaderboard;
 
         setTimeout(() => {
-            this.ui.showGameOver(
-                finalScore,
-                survivalTime,
-                stageName,
-                stageLevel,
-                this.deathCause,
-                totalCoins,
-                intervalCoins,
-                shieldCharges,
-                shieldsGranted,
-                {
-                    maxCombo,
-                    nearMissCount,
-                    bossesDefeated,
-                    gemsCollected,
-                    modeName,
-                    recordsToLeaderboard
-                }
-            );
+            if (this._onShowResultCb && this._lastRunPayload) {
+                this._onShowResultCb({ ...this._lastRunPayload, reason: this.deathCause, isExpedition: false });
+            } else {
+                this.ui.showGameOver(
+                    finalScore,
+                    survivalTime,
+                    stageName,
+                    stageLevel,
+                    this.deathCause,
+                    totalCoins,
+                    intervalCoins,
+                    shieldCharges,
+                    shieldsGranted,
+                    {
+                        maxCombo,
+                        nearMissCount,
+                        bossesDefeated,
+                        gemsCollected,
+                        modeName,
+                        recordsToLeaderboard
+                    }
+                );
+            }
         }, 400);
 
         // ── Firebase: save run once ───────────────────────────────────────────
@@ -938,11 +948,13 @@ export class GameEngine {
             }
 
             // Notify the app orchestrator so it can refresh the dashboard
+            this._onResultSaveUpdateCb?.({ status: 'saved', res, runData });
             if (this._onGameOverCb) {
                 this._onGameOverCb(runData);
             }
         } catch (err) {
             console.error('[GameEngine] Failed to save run to Firestore:', err.message);
+            this._onResultSaveUpdateCb?.({ status: 'error', error: err, runData });
             if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.remove('hidden');
             this._showSaveError();
         }

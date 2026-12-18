@@ -22,7 +22,7 @@ import { generateFriendCode } from './social.js';
 import { getTodaySeedKey } from './seed.js';
 import { resetTutorial } from './tutorial.js';
 import { attachAmbientSpace } from './ambientSpace.js';
-import { initMissionShell, updateMissionShellData, navigateTo } from './missionShell.js';
+import { initMissionShell, updateMissionShellData, navigateTo, showResultView, updateResultSaveState } from './missionShell.js';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let _dashScreen     = null;
@@ -30,6 +30,7 @@ let _user           = null;
 let _lastRunDoc     = null;
 let _hasMore        = false;
 let _startGameCb    = null;
+let _retrySaveCb    = null;
 let _selectedWorld  = getSavedWorldId();
 let _selectedMode   = getSavedModeId();
 let _selectedSkin   = getSavedSkinId();
@@ -76,11 +77,23 @@ export function setStartGameCallback(cb) {
     _startGameCb = cb;
 }
 
-export async function showDashboard(firebaseUser) {
+export function setRetrySaveCallback(cb) {
+    _retrySaveCb = cb;
+}
+
+export function showPostGameResult(payload) {
+    showResultView(payload);
+}
+
+export function updatePostGameSave(update) {
+    updateResultSaveState(update);
+}
+
+export async function showDashboard(firebaseUser, opts = {}) {
     _user = firebaseUser;
     if (!_dashScreen) _build();
     _dashScreen.classList.remove('hidden');
-    navigateTo('dashboard');
+    navigateTo(opts.initialRoute || 'dashboard');
 
     _renderProfileSkeleton(firebaseUser);
     await _loadAndRender();
@@ -504,6 +517,9 @@ function _build() {
         onStartGame: () => {
             sound.ensureAudioContext();
             if (_startGameCb) _startGameCb();
+        },
+        onRetrySave: () => {
+            _retrySaveCb?.();
         },
         onLogout: async () => {
             await signOutUser();

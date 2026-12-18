@@ -22,6 +22,7 @@ let _root = null;
 let _callbacks = {};
 let _currentRoute = 'dashboard';
 let _lastData = null;
+let _latestSaveUpdate = null;
 
 const WORLD_IMAGES = {
     earth: 'assets/stitch/worlds/image_1.png',
@@ -552,7 +553,67 @@ export function initMissionShell(containerEl, callbacks = {}) {
                     </div>
                 </div>
 
-                <!-- ROUTE BRIDGE: Phases 5-8 Legacy Panels -->
+                <!-- ROUTE 6: 06_game_result -->
+                <div id="ms-view-result" class="hidden max-w-3xl w-full mx-auto py-2">
+                    <div class="rounded-lg overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low border border-solar-amber/60 shadow-2xl">
+                        <!-- Top Outcome Header -->
+                        <div class="p-6 md:p-8 border-b border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container flex flex-col items-center text-center gap-3">
+                            <div class="flex flex-wrap items-center justify-center gap-2">
+                                <span id="ms-res-outcome-badge" class="px-3 py-1 rounded-full bg-solar-amber text-dark-surface font-mono text-mono-sm uppercase">MISSION COMPLETE</span>
+                                <span id="ms-res-rating-badge" class="px-3 py-1 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-cosmic-teal/50 font-mono text-mono-sm text-cosmic-teal uppercase">RATING —</span>
+                            </div>
+                            <h1 id="ms-res-score" class="font-display text-display-md-mobile md:text-display-lg text-solar-amber tabular-nums">0</h1>
+                            <p id="ms-res-subtitle" class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Classic Survival · Earth Orbit</p>
+                            <p id="ms-res-reason" class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
+                        </div>
+
+                        <!-- Run Telemetry Grid -->
+                        <div class="p-6 md:p-8 flex flex-col gap-6">
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Survival Duration</span>
+                                    <span id="ms-res-time" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">00:00</span>
+                                </div>
+                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Stage Reached</span>
+                                    <span id="ms-res-stage" class="font-mono text-mono-lg text-light-on-surface dark:text-dark-on-surface tabular-nums">LVL 1</span>
+                                </div>
+                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Coins Collected</span>
+                                    <span id="ms-res-coins" class="font-mono text-mono-lg text-solar-amber tabular-nums">+0</span>
+                                </div>
+                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">XP Earned</span>
+                                    <span id="ms-res-xp" class="font-mono text-mono-lg text-cosmic-teal tabular-nums">+0</span>
+                                </div>
+                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Max Combo / Near Miss</span>
+                                    <span id="ms-res-combo" class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">x0 · 0</span>
+                                </div>
+                                <div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sync Status</span>
+                                    <div class="flex items-center gap-2">
+                                        <span id="ms-res-sync" class="font-mono text-mono-sm text-cosmic-teal uppercase">SAVING…</span>
+                                        <button type="button" id="ms-res-retry-save-btn" class="hidden px-2 py-0.5 rounded bg-dark-error/20 border border-dark-error/60 font-mono text-mono-sm text-dark-error">Retry</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Progression Updates (Level Up / Achievements) -->
+                            <div id="ms-res-progression" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+
+                            <!-- Action Buttons -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                                <button type="button" id="ms-res-play-again-btn" class="w-full py-3.5 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg text-center hover:opacity-95 transition-opacity">Play Again</button>
+                                <button type="button" id="ms-res-dashboard-btn" class="w-full py-3.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg text-center hover:border-cosmic-teal transition-colors">Return to Dashboard</button>
+                                <button type="button" id="ms-res-briefing-btn" class="w-full py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center hover:border-cosmic-teal transition-colors">Change Loadout</button>
+                                <button type="button" id="ms-res-leaderboard-btn" class="w-full py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-sm text-center hover:border-cosmic-teal transition-colors">View Leaderboard</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ROUTE BRIDGE: Phases 6-8 Legacy Panels -->
                 <div id="stitch-legacy-host" class="hidden max-w-6xl mx-auto"></div>
             </main>
         </div>
@@ -663,6 +724,23 @@ function _bindShellEvents() {
         _callbacks.onStartGame?.();
     });
 
+    // Game Result CTAs (06_game_result)
+    _root.querySelector('#ms-res-play-again-btn')?.addEventListener('click', () => {
+        _callbacks.onStartGame?.();
+    });
+    _root.querySelector('#ms-res-dashboard-btn')?.addEventListener('click', () => {
+        navigateTo('dashboard');
+    });
+    _root.querySelector('#ms-res-briefing-btn')?.addEventListener('click', () => {
+        navigateTo('briefing');
+    });
+    _root.querySelector('#ms-res-leaderboard-btn')?.addEventListener('click', () => {
+        navigateTo('leaderboard');
+    });
+    _root.querySelector('#ms-res-retry-save-btn')?.addEventListener('click', () => {
+        _callbacks.onRetrySave?.();
+    });
+
     // Profile: Copy Friend ID
     _root.querySelector('#profile-copy-id-btn')?.addEventListener('click', async () => {
         const friendId = _lastData?.friendId || '';
@@ -722,6 +800,7 @@ export function navigateTo(route = 'dashboard') {
     const modesView = _root.querySelector('#ms-view-modes');
     const worldsView = _root.querySelector('#ms-view-worlds');
     const briefView = _root.querySelector('#ms-view-briefing');
+    const resView = _root.querySelector('#ms-view-result');
     const legacyHost = _root.querySelector('#stitch-legacy-host');
 
     dashView?.classList.toggle('hidden', route !== 'dashboard');
@@ -729,8 +808,9 @@ export function navigateTo(route = 'dashboard') {
     modesView?.classList.toggle('hidden', route !== 'modes');
     worldsView?.classList.toggle('hidden', route !== 'worlds');
     briefView?.classList.toggle('hidden', route !== 'briefing');
+    resView?.classList.toggle('hidden', route !== 'result');
 
-    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing']);
+    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result']);
     const legacyPanel = ROUTE_TO_LEGACY_PANEL[route];
     const isLegacy = Boolean(legacyPanel) && !nativeRoutes.has(route);
     legacyHost?.classList.toggle('hidden', !isLegacy);
@@ -1113,4 +1193,117 @@ function _fmtTime(sec) {
     if (h > 0) return `${h}h ${m}m`;
     if (m > 0) return `${m}m ${rem}s`;
     return `${rem}s`;
+}
+
+export function showResultView(payload = {}) {
+    if (!_root) return;
+    navigateTo('result');
+
+    const world = getWorldById(payload.worldId || 'earth');
+    const mode = getModeById(payload.mode || 'classic');
+    const isVictory = payload.gameStatus === 'completed' && (mode.duration > 0 || payload.isExpedition);
+    const isFailed = payload.gameStatus === 'failed';
+
+    const badge = _root.querySelector('#ms-res-outcome-badge');
+    if (badge) {
+        if (isVictory) {
+            badge.textContent = 'EXPEDITION SURVIVED';
+            badge.className = 'px-3 py-1 rounded-full bg-cosmic-teal text-dark-surface font-mono text-mono-sm uppercase';
+        } else if (isFailed) {
+            badge.textContent = 'MISSION FAILED';
+            badge.className = 'px-3 py-1 rounded-full bg-dark-error/20 border border-dark-error/60 text-dark-error font-mono text-mono-sm uppercase';
+        } else {
+            badge.textContent = 'RUN CONCLUDED';
+            badge.className = 'px-3 py-1 rounded-full bg-solar-amber text-dark-surface font-mono text-mono-sm uppercase';
+        }
+    }
+
+    _setText('#ms-res-rating-badge', 'RATING —');
+    _setText('#ms-res-score', (payload.score || 0).toLocaleString());
+    _setText('#ms-res-subtitle', `${mode.name} · ${world.name}`);
+    _setText('#ms-res-reason', payload.reason || '');
+
+    const secs = Math.max(0, Math.floor(payload.survivalTime || 0));
+    const mm = String(Math.floor(secs / 60)).padStart(2, '0');
+    const ss = String(secs % 60).padStart(2, '0');
+    _setText('#ms-res-time', `${mm}:${ss}`);
+    _setText('#ms-res-stage', `LVL ${payload.highestStageReached || 1}`);
+    _setText('#ms-res-coins', `+${(payload.coinsCollected || 0).toLocaleString()}`);
+    _setText('#ms-res-xp', '+0');
+    _setText('#ms-res-combo', `x${payload.maxCombo || 0} · ${payload.nearMissCount || 0} NM${payload.bossesDefeated ? ` · ${payload.bossesDefeated} Boss` : ''}`);
+
+    const syncEl = _root.querySelector('#ms-res-sync');
+    if (syncEl) {
+        syncEl.textContent = 'SAVING…';
+        syncEl.className = 'font-mono text-mono-sm text-solar-amber uppercase';
+    }
+    _root.querySelector('#ms-res-retry-save-btn')?.classList.add('hidden');
+
+    const progEl = _root.querySelector('#ms-res-progression');
+    if (progEl) {
+        progEl.innerHTML = '';
+        progEl.classList.add('hidden');
+    }
+
+    if (_latestSaveUpdate && _latestSaveUpdate.runData?.runId === payload.runId) {
+        updateResultSaveState(_latestSaveUpdate);
+    }
+}
+
+export function updateResultSaveState(update = {}) {
+    _latestSaveUpdate = update;
+    if (!_root) return;
+    const syncEl = _root.querySelector('#ms-res-sync');
+    const retryBtn = _root.querySelector('#ms-res-retry-save-btn');
+
+    if (update.status === 'error') {
+        if (syncEl) {
+            syncEl.textContent = 'SYNC FAILED';
+            syncEl.className = 'font-mono text-mono-sm text-dark-error uppercase';
+        }
+        retryBtn?.classList.remove('hidden');
+        return;
+    }
+
+    if (update.status === 'saved' && update.res) {
+        const { isNewBest, xpEarned, leveledUp, newLevel, newlyUnlockedAchievements, performanceRating } = update.res;
+        if (syncEl) {
+            syncEl.textContent = 'SYNCED';
+            syncEl.className = 'font-mono text-mono-sm text-cosmic-teal uppercase';
+        }
+        retryBtn?.classList.add('hidden');
+        _setText('#ms-res-rating-badge', `RATING ${performanceRating || 'C'}`);
+        _setText('#ms-res-xp', `+${(xpEarned || 0).toLocaleString()}`);
+
+        if (isNewBest) {
+            const badge = _root.querySelector('#ms-res-outcome-badge');
+            if (badge) {
+                badge.textContent = 'NEW PERSONAL BEST!';
+                badge.className = 'px-3 py-1 rounded-full bg-solar-amber text-dark-surface font-mono text-mono-sm uppercase';
+            }
+        }
+
+        const progEl = _root.querySelector('#ms-res-progression');
+        if (progEl) {
+            const cards = [];
+            if (leveledUp) {
+                cards.push(`<div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-cosmic-teal/50 flex flex-col gap-1">
+                    <span class="font-mono text-mono-sm text-cosmic-teal uppercase">Pilot Promoted</span>
+                    <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Level ${newLevel} Reached</span>
+                </div>`);
+            }
+            if (Array.isArray(newlyUnlockedAchievements)) {
+                newlyUnlockedAchievements.forEach((a) => {
+                    cards.push(`<div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-nebula-violet/50 flex flex-col gap-1">
+                        <span class="font-mono text-mono-sm text-light-on-tertiary-container dark:text-dark-tertiary uppercase">Achievement Unlocked</span>
+                        <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${a.title}</span>
+                    </div>`);
+                });
+            }
+            if (cards.length > 0) {
+                progEl.innerHTML = cards.join('');
+                progEl.classList.remove('hidden');
+            }
+        }
+    }
 }

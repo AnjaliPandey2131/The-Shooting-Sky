@@ -9,7 +9,8 @@ import { initAuth, onAuthChange, getCurrentUser } from './auth.js';
 import { migrateLocalScore }                       from './db.js';
 import { showLoginScreen, hideLoginScreen }        from './login.js';
 import { showDashboard, hideDashboard,
-         setStartGameCallback, refreshDashboardAfterGame,
+         setStartGameCallback, setRetrySaveCallback, refreshDashboardAfterGame,
+         showPostGameResult, updatePostGameSave,
          getActiveWorldId, getActiveModeId, getActiveStreak, getActiveGems, getActiveSkinId,
          getActiveAbilityId, getOwnedArtifacts } from './dashboard.js';
 import { GameEngine }                              from './game.js';
@@ -39,8 +40,13 @@ export async function bootApp() {
     // Show the login screen immediately while Firebase resolves auth state
     showLoginScreen();
 
-    // Set callback so dashboard Start button knows what to do
+    // Set callbacks so dashboard Start & Retry Save know what to do
     setStartGameCallback(_startGame);
+    setRetrySaveCallback(() => {
+        if (_gameEngine?._lastRunPayload) {
+            _gameEngine._persistRun(_gameEngine._lastRunPayload);
+        }
+    });
 
     // Wire the "Dashboard" button on the game-over overlay
     _bindDashboardBtn();
@@ -92,7 +98,18 @@ function _startGame(extraOpts = {}) {
         // First run: create the engine once and start its loop
         _gameEngine = new GameEngine({
             onGameOver: _onGameOver,
-            onReturnToDashboard: returnToDashboard
+            onReturnToDashboard: returnToDashboard,
+            onShowResult: (payload) => {
+                _hideGame();
+                const u = getCurrentUser();
+                if (u) {
+                    showDashboard(u, { initialRoute: 'result' });
+                    showPostGameResult(payload);
+                }
+            },
+            onResultSaveUpdate: (update) => {
+                updatePostGameSave(update);
+            }
         });
         _gameEngine.startLoop();
     }
