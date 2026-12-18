@@ -35,6 +35,13 @@ import {
     renderAchievementsView,
     loadHistoryView
 } from './progressionViews.js';
+import {
+    getSystemViewsHTML,
+    bindSystemViews,
+    setSystemContext,
+    syncSettingsView,
+    showToast
+} from './systemViews.js';
 
 let _root = null;
 let _callbacks = {};
@@ -102,6 +109,7 @@ export function initMissionShell(containerEl, callbacks = {}) {
                     ${_subNavLinkHTML('stats', 'Statistics')}
                     ${_subNavLinkHTML('history', 'History')}
                     ${_subNavLinkHTML('achievements', 'Achievements')}
+                    ${_subNavLinkHTML('settings', 'Settings')}
                     ${_subNavLinkHTML('how-to-play', 'How to Play')}
                 </div>
             </div>
@@ -177,6 +185,7 @@ export function initMissionShell(containerEl, callbacks = {}) {
                     <a href="#armory" data-route="armory" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Armory</a>
                     <a href="#history" data-route="history" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">History &amp; Stats</a>
                     <a href="#profile" data-route="profile" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Profile</a>
+                    <a href="#settings" data-route="settings" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Settings</a>
                     <a href="#how-to-play" data-route="how-to-play" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">How to Play</a>
                 </div>
             </header>
@@ -630,8 +639,9 @@ export function initMissionShell(containerEl, callbacks = {}) {
 
                 ${getSocialViewsHTML()}
                 ${getProgressionViewsHTML()}
+                ${getSystemViewsHTML()}
 
-                <!-- ROUTE BRIDGE: Phase 8 Legacy Panels -->
+                <!-- Legacy Host (kept hidden for DOM compatibility) -->
                 <div id="stitch-legacy-host" class="hidden max-w-6xl mx-auto"></div>
             </main>
         </div>
@@ -650,6 +660,10 @@ export function initMissionShell(containerEl, callbacks = {}) {
     _bindShellEvents();
     bindSocialViews(_root, navigateTo);
     bindProgressionViews(_root, _callbacks.onProfileMutated);
+    bindSystemViews(_root, {
+        onLogout: _callbacks.onLogout,
+        onStartTutorial: _callbacks.onStartTutorial
+    });
     navigateTo('dashboard');
     return shell.querySelector('#stitch-legacy-host');
 }
@@ -678,10 +692,6 @@ function _bindShellEvents() {
         el.addEventListener('click', (e) => {
             e.preventDefault();
             const route = el.dataset.route;
-            if (route === 'how-to-play') {
-                _callbacks.onHowToPlay?.();
-                return;
-            }
             navigateTo(route);
             const drawer = _root.querySelector('#ms-mobile-drawer');
             const menuBtn = _root.querySelector('#ms-mobile-menu-btn');
@@ -768,6 +778,7 @@ function _bindShellEvents() {
         if (!friendId) return;
         try {
             await navigator.clipboard?.writeText(friendId);
+            showToast({ title: 'Copied', subtitle: `Friend ID ${friendId} copied to clipboard.`, tone: 'teal' });
             if (btn) {
                 btn.textContent = 'Copied!';
                 setTimeout(() => { btn.textContent = 'Copy ID'; }, 1500);
@@ -829,6 +840,8 @@ export function navigateTo(route = 'dashboard') {
     const armView = _root.querySelector('#ms-view-armory');
     const achView = _root.querySelector('#ms-view-achievements');
     const histView = _root.querySelector('#ms-view-history');
+    const setView = _root.querySelector('#ms-view-settings');
+    const htpView = _root.querySelector('#ms-view-how-to-play');
     const legacyHost = _root.querySelector('#stitch-legacy-host');
 
     dashView?.classList.toggle('hidden', route !== 'dashboard');
@@ -845,8 +858,10 @@ export function navigateTo(route = 'dashboard') {
     armView?.classList.toggle('hidden', route !== 'armory');
     achView?.classList.toggle('hidden', route !== 'achievements');
     histView?.classList.toggle('hidden', route !== 'history');
+    setView?.classList.toggle('hidden', route !== 'settings');
+    htpView?.classList.toggle('hidden', route !== 'how-to-play');
 
-    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result', 'leaderboard', 'friends-leaderboard', 'friends', 'stats', 'missions', 'armory', 'achievements', 'history']);
+    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result', 'leaderboard', 'friends-leaderboard', 'friends', 'stats', 'missions', 'armory', 'achievements', 'history', 'settings', 'how-to-play']);
     const legacyPanel = ROUTE_TO_LEGACY_PANEL[route];
     const isLegacy = Boolean(legacyPanel) && !nativeRoutes.has(route);
     legacyHost?.classList.toggle('hidden', !isLegacy);
@@ -859,6 +874,7 @@ export function navigateTo(route = 'dashboard') {
     else if (route === 'armory') renderArmoryView();
     else if (route === 'achievements') renderAchievementsView();
     else if (route === 'history') loadHistoryView(true);
+    else if (route === 'settings') syncSettingsView();
 
     if (isLegacy) {
         _callbacks.onActivateLegacyPanel?.(legacyPanel, route);
@@ -892,6 +908,7 @@ export function updateMissionShellData({ user, profile, recentRuns = [], gameSta
     if (!_root || !profile) return;
     setSocialContext(user, profile);
     setProgressionContext({ user, profile, gameStats, activeSkinId, activeAbilityId });
+    setSystemContext(user, profile);
 
     const displayName = profile.displayName || user?.displayName || 'Space Traveller';
     const firstName = displayName.split(' ')[0];

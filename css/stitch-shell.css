@@ -225,3 +225,26 @@ html.stitch-smooth {
         transition: none !important;
     }
 }
+
+/* ── 17_overlays_states: Stitch Harmonization for In-Game Pause & Revive ── */
+#pause-overlay .pause-card,
+#revive-overlay .revive-card {
+    background: rgba(17, 28, 48, 0.96);
+    border: 1px solid rgba(53, 214, 208, 0.35);
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(3, 14, 33, 0.75);
+}
+
+[data-theme="light"] #pause-overlay .pause-card,
+[data-theme="light"] #revive-overlay .revive-card {
+    background: rgba(249, 249, 255, 0.97);
+    border: 1px solid rgba(0, 106, 103, 0.3);
+    color: #101B2F;
+}
+
+#pause-overlay .pause-title,
+#revive-overlay .revive-title {
+    font-family: 'Space Grotesk', sans-serif;
+    letter-spacing: -0.02em;
+}
+

@@ -574,7 +574,11 @@ function _build() {
             }
         },
         onHowToPlay: () => {
-            document.getElementById('dash-guide-btn')?.click();
+            navigateTo('how-to-play');
+        },
+        onStartTutorial: () => {
+            sound.ensureAudioContext();
+            if (_startGameCb) _startGameCb({ forceTutorial: true });
         }
     });
 
