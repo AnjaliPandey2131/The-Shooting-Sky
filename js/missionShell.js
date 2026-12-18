@@ -68,8 +68,8 @@ export function initMissionShell(containerEl, callbacks = {}) {
     shell.id = 'mission-shell-root';
     shell.className = 'min-h-screen flex flex-col lg:flex-row bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased';
     shell.innerHTML = `
-        <!-- Persistent Desktop Sidebar (240px) -->
-        <aside id="app-sidebar" class="hidden lg:flex w-60 lg:min-h-screen shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex-col justify-between p-5 gap-6">
+        <!-- Persistent Desktop Sidebar (240px, sticky & scrollable on laptop viewports) -->
+        <aside id="app-sidebar" class="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto z-20 w-60 shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-r border-light-outline-variant dark:border-dark-outline-variant flex-col justify-between p-5 gap-6">
             <div class="flex flex-col gap-6">
                 <a href="#dashboard" data-route="dashboard" class="inline-flex items-center gap-3 px-2">
                     <span class="w-8 h-8 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-center text-light-primary dark:text-dark-primary">

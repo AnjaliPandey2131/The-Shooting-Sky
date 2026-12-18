@@ -44,32 +44,32 @@
     display: none !important;
 }
 
-/* Neutralize legacy style.css .hidden opacity/visibility leak inside .stitch-shell */
+/* Neutralize legacy style.css .hidden opacity/visibility/pointer-events leak inside .stitch-shell */
 .stitch-shell .hidden {
-    opacity: 1;
-    visibility: visible;
-    pointer-events: auto;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
     display: none;
 }
 
 @media (min-width: 640px) {
-    .stitch-shell .sm\:inline { display: inline; }
-    .stitch-shell .sm\:inline-flex { display: inline-flex; }
-    .stitch-shell .sm\:flex { display: flex; }
-    .stitch-shell .sm\:block { display: block; }
-    .stitch-shell .sm\:table-cell { display: table-cell; }
+    .stitch-shell .sm\:inline { display: inline; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .sm\:inline-flex { display: inline-flex; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .sm\:flex { display: flex; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .sm\:block { display: block; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .sm\:table-cell { display: table-cell; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
 }
 
 @media (min-width: 768px) {
-    .stitch-shell .md\:flex { display: flex; }
-    .stitch-shell .md\:inline { display: inline; }
-    .stitch-shell .md\:block { display: block; }
+    .stitch-shell .md\:flex { display: flex; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .md\:inline { display: inline; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .md\:block { display: block; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
 }
 
 @media (min-width: 1024px) {
-    .stitch-shell .lg\:flex { display: flex; }
-    .stitch-shell .lg\:inline-flex { display: inline-flex; }
-    .stitch-shell .lg\:block { display: block; }
+    .stitch-shell .lg\:flex { display: flex; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .lg\:inline-flex { display: inline-flex; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
+    .stitch-shell .lg\:block { display: block; pointer-events: auto !important; visibility: visible !important; opacity: 1 !important; }
     .stitch-shell .lg\:hidden { display: none; }
 }
 
