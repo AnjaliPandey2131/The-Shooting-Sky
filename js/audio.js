@@ -31,6 +31,61 @@ class SoundManager {
         this._musicTimer = null;
         this._chimeTimer = null;
         this._chordIndex = 0;
+
+        // Background / tab-visibility lifecycle guard
+        this._bgSuspended = false;
+        this._wasActiveBeforeHide = false;
+        this._bindLifecycleGuards();
+    }
+
+    _bindLifecycleGuards() {
+        if (typeof document === 'undefined' || typeof window === 'undefined') return;
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                this.suspendForBackground();
+            } else {
+                this.resumeFromBackground();
+            }
+        });
+        window.addEventListener('pagehide', () => this.suspendForBackground());
+        window.addEventListener('blur', () => this.suspendForBackground());
+        window.addEventListener('focus', () => {
+            if (!document.hidden) this.resumeFromBackground();
+        });
+    }
+
+    suspendForBackground() {
+        this.stopRageBaitSpeech();
+        if (!this.initialized || !this.ctx) return;
+        if (!this._bgSuspended) {
+            this._wasActiveBeforeHide = !this.muted && this.ctx.state === 'running';
+        }
+        this._bgSuspended = true;
+        if (this.musicGain) {
+            const t = this.ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(t);
+            this.musicGain.gain.setTargetAtTime(0, t, 0.02);
+        }
+        if (this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+        }
+    }
+
+    resumeFromBackground() {
+        if (!this.initialized || !this.ctx) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        const shouldResume = !this.muted && this._wasActiveBeforeHide;
+        this._bgSuspended = false;
+        this._wasActiveBeforeHide = false;
+        if (!shouldResume) return;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+        if (this.musicGain) {
+            const t = this.ctx.currentTime;
+            this.musicGain.gain.cancelScheduledValues(t);
+            this.musicGain.gain.setTargetAtTime(0.16, t, 0.08);
+        }
     }
 
     _loadMuted() {
@@ -215,6 +270,16 @@ class SoundManager {
         document.querySelectorAll('[data-mute-label]').forEach(el => {
             el.textContent = label;
         });
+        const landingSoundBtn = document.getElementById('sound-toggle');
+        const landingOn = document.getElementById('sound-icon-on');
+        const landingOff = document.getElementById('sound-icon-off');
+        if (landingSoundBtn && landingOn && landingOff) {
+            landingSoundBtn.setAttribute('aria-pressed', String(!this.muted));
+            landingOn.classList.toggle('hidden', this.muted);
+            landingOff.classList.toggle('hidden', !this.muted);
+        }
+        const msSoundLabel = document.getElementById('ms-sound-label');
+        if (msSoundLabel) msSoundLabel.textContent = this.muted ? 'Muted' : 'Active';
         const hudIcon = document.getElementById('audio-icon');
         if (hudIcon) hudIcon.textContent = icon;
     }

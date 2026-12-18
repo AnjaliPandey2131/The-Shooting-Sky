@@ -90,9 +90,11 @@ export const LANDING_HTML = `
     <!-- 1. FULL-WIDTH CINEMATIC HERO — EARTH FROM SPACE & COSMIC HORIZON    -->
     <!-- =================================================================== -->
     <section id="hero" aria-label="Shooting Sky Cinematic Hero" class="relative min-h-[620px] lg:min-h-[calc(100vh-5rem)] w-full overflow-hidden bg-dark-surface-dim text-ice-white flex items-center justify-center">
-      <!-- Clean Text-Free Space Backdrop Video + Planetary Fallback (Parallax Layer) -->
-      <video data-parallax="0.16" autoplay loop muted playsinline preload="auto" poster="https://lh3.googleusercontent.com/aida/ALJJyrDvYGTbJsa-Vkv-tZF6k-wkvlCVTCGkut_8dVNk8-BdGZEi6p2_erhDfBUqld-6KPwcnt2t6zOu4fuR4nILMioRD6Wqy0uUaxC7UxvGTktPVPkYI6spk7eEM69hNP7VL9KHgpm6GCdsaIKmYpDgkrv7f4HJUyN46qnS5qLTAtKackyviVQGOe8WcTqHlXoHxJNE8IctFlfl_LayijxTeZkudgPjJH5tPcuhSWf3JIVBlSla3pP1O5x9yYXyWVfO" class="absolute inset-0 w-full h-[112%] -top-[6%] object-cover object-center opacity-85 pointer-events-none will-change-transform" aria-hidden="true" data-stitch-original-poster="2ff857febbd0d2b2===../../images/hero_planet_horizon.jpg">
-</video>
+      <!-- Earth Artwork Fallback + Looping Earth Revolution Hero Video -->
+      <img src="assets/stitch/worlds/image_1.png" alt="" aria-hidden="true" class="absolute inset-0 w-full h-full object-cover object-center opacity-80 pointer-events-none">
+      <video id="hero-earth-video" data-parallax="0.14" autoplay loop muted playsinline preload="auto" poster="assets/stitch/worlds/image_1.png" class="absolute inset-0 w-full h-[112%] -top-[6%] object-cover object-center opacity-0 transition-opacity duration-700 pointer-events-none will-change-transform" aria-hidden="true">
+        <source src="assets/earth-bg.mp4" type="video/mp4">
+      </video>
 
       <!-- Subtle Twinkling Starfield Canvas -->
       <canvas id="hero-starfield" data-parallax="0.08" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></canvas>
@@ -190,9 +192,13 @@ export const LANDING_HTML = `
 
         <!-- Asymmetric 60 / 40 Panoramic Map + Sector Selector -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          <!-- Left 7 Cols: Panoramic Planetary Stage -->
+          <!-- Left 7 Cols: Panoramic Planetary Stage (5 pre-mounted local images for 0ms switching) -->
           <div data-reveal="scale" class="lg:col-span-7 w-full min-w-0 relative rounded-lg overflow-hidden border border-dark-outline-variant bg-dark-surface-dim aspect-[16/10] min-h-[300px]">
-            <img id="world-stage-img" src="assets/stitch/landing/image_2.png" alt="Earth Orbit planetary vista" class="w-full h-full object-cover transition-all duration-700 scale-105">
+            <img data-world-img="earth" src="assets/stitch/worlds/image_1.png" alt="Earth Orbit planetary vista" loading="eager" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-200 opacity-100">
+            <img data-world-img="moon"  src="assets/stitch/worlds/image_2.png" alt="Moon Base planetary vista" loading="eager" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-200 opacity-0 pointer-events-none">
+            <img data-world-img="mars"  src="assets/stitch/worlds/image_3.png" alt="Mars Storm planetary vista" loading="eager" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-200 opacity-0 pointer-events-none">
+            <img data-world-img="cyber" src="assets/stitch/worlds/image_4.png" alt="Cyber Void planetary vista" loading="eager" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-200 opacity-0 pointer-events-none">
+            <img data-world-img="abyss" src="assets/stitch/worlds/image_5.png" alt="Abyss Ocean planetary vista" loading="eager" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-200 opacity-0 pointer-events-none">
             <div class="absolute inset-0 bg-gradient-to-t from-dark-surface-dim via-dark-surface-dim/85 to-transparent"></div>
 
             <!-- Planetary Telemetry Overlay (bottom-left) -->

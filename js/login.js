@@ -22,10 +22,16 @@ export function showLoginScreen() {
     _loginScreen.classList.remove('hidden');
     _resetUI();
     window.scrollTo({ top: 0, behavior: 'auto' });
+    const v = _loginScreen.querySelector('#hero-earth-video');
+    const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (v && !prefersReduced) v.play().catch(() => {});
 }
 
 export function hideLoginScreen() {
-    if (_loginScreen) _loginScreen.classList.add('hidden');
+    if (_loginScreen) {
+        _loginScreen.classList.add('hidden');
+        _loginScreen.querySelector('#hero-earth-video')?.pause();
+    }
     document.documentElement.classList.remove('stitch-smooth');
 }
 
@@ -182,7 +188,7 @@ function _bindLandingShowcases() {
     const WORLDS = {
         earth: {
             env: 'world-env-earth',
-            img: 'https://lh3.googleusercontent.com/aida/ALJJyrD7CyJFrCx6HdCExMCncrLIE58hKF6pT0VYl12AEE1cyTuK-YgyJCBfIaPwlvDLQkMtKlhyt9duVkXLrcYxIWX3SLAhKAL6cX6V1tB3BkdZq2rmmiUVPwJV18K_os_KcKxXcilaQOjg3wCgabfmMB44zhbz3af-2cL2PQlGxYTrgCqPsYxLyp5InghLfMwnHOQQcNNt5L2XP_1lImyebmMyBmAK507d8fMn5i2Iir72Ao77JpRa7hQ4d8biww',
+            img: 'assets/stitch/worlds/image_1.png',
             badge: 'SECTOR 01 • UNLOCKED',
             diff: 'DIFFICULTY: ENTRY',
             name: 'EARTH ORBIT',
@@ -192,7 +198,7 @@ function _bindLandingShowcases() {
         },
         moon: {
             env: 'world-env-moon',
-            img: 'https://lh3.googleusercontent.com/aida/ALJJyrCBDaDkhSb8c9MiKfPNxS6BqyuC8vGcImjtWG6Q_jyh8CAWRq9vP6Pt1yiHpDvJhvSajBn0PTu2O0Ydgj4zoq8PoWtV6-S6cGgSw2GEQSutKhSpaAYvJKzlOtLWjKz90nLqhiN3c-Bpup-4B2z8-sAOp1eCHs-sywuObJmFC32EUQxBE2v_BghS8HotrLDk0uZDqcrfi5YQBt15zAhcn6f82WWHb5Jg6B4sY1eLgJczJ2IbCSYUumqiyz0',
+            img: 'assets/stitch/worlds/image_2.png',
             badge: 'SECTOR 02 • UNLOCKED',
             diff: 'DIFFICULTY: MODERATE',
             name: 'MOON BASE',
@@ -202,7 +208,7 @@ function _bindLandingShowcases() {
         },
         mars: {
             env: 'world-env-mars',
-            img: 'https://lh3.googleusercontent.com/aida/ALJJyrCpOP_3-9DGAA05I6LL9foE6HKZON0CmZp4UAz_Ro8qtZsb1eJygizhse77hbn_nhZVP_44CeNw_IW8oXDNa79eczmzD2n5OxTcln2mZ1NvB5vavm7WzPgUVjlcmnA7cdJyWigexNFciKHq9QU2Wyredd6H084nLSzsWc-ubOxnVLpgqs8_8JXxz0Gmmr1DJtEpbumNScdRCbsERj0aNbwS6kBjlnpCyYgZPgXFWF5BSE685Su6_va4N0eZ',
+            img: 'assets/stitch/worlds/image_3.png',
             badge: 'SECTOR 03 • STAGE LV. 2+',
             diff: 'DIFFICULTY: HIGH',
             name: 'MARS STORM',
@@ -212,7 +218,7 @@ function _bindLandingShowcases() {
         },
         cyber: {
             env: 'world-env-cyber',
-            img: 'https://lh3.googleusercontent.com/aida/ALJJyrBI6Nc524cV-KzYX6oBvmx9HwlbzzI5Q7j-LMCiLFICXmPuv9TjSoFBqc9378qS64gsUuPZZlyfSv7k9bmPfMDn04dgJnwj1USpc8BiBEV-sj0jshqPIlfsnXrl2ndsRX5wEjvAIOKZKCXzIq-_XMXklvGpf3FvH2vVnskRVnyCrQF8xT2GBH6vBeutphNwcQxVPJV2VM6iKZOBZLK-TldCTGBc6PLZVVm984IAkFALPYaDeFEhKWlBvEtc',
+            img: 'assets/stitch/worlds/image_4.png',
             badge: 'SECTOR 04 • STAGE LV. 5+',
             diff: 'DIFFICULTY: EXTREME',
             name: 'CYBER VOID',
@@ -222,7 +228,7 @@ function _bindLandingShowcases() {
         },
         abyss: {
             env: 'world-env-abyss',
-            img: 'https://lh3.googleusercontent.com/aida/ALJJyrDQL16ZiORa4kf6Nr-7TK-tV6uNtdki_6n79rPcjyq59U-O618vEjeo62PVdVjIomP2ISXaS_YkHIwuyIVqyqgSBDampVLbjD59N8bp_iBt0fyDZEZfakmI1JbMDTyI0YP_mbb5DEksgPwrNUvmxN2YIHhZ4M38tU6txmqF4oT_l5rQr-RyAFl345udEcoe1e1_zHkl1QntTShHVlYGUZMpwZjfeUigXuLIuLvxCYAzbmN7MYKnk3I8fL1YJQ',
+            img: 'assets/stitch/worlds/image_5.png',
             badge: 'SECTOR 05 • STAGE LV. 8+',
             diff: 'DIFFICULTY: MASTER',
             name: 'ABYSS OCEAN',
@@ -232,17 +238,22 @@ function _bindLandingShowcases() {
         }
     };
 
+    // Preload all 5 world images & 4 capture images for 0ms switching
+    Object.values(WORLDS).forEach((w) => { const pre = new Image(); pre.src = w.img; });
+
     _loginScreen.querySelectorAll('[data-world-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
-            const w = WORLDS[btn.dataset.worldTab];
+            const key = btn.dataset.worldTab;
+            const w = WORLDS[key];
             const sec = _loginScreen.querySelector('#galaxy-map');
             if (!w || !sec) return;
             sec.className = sec.className.replace(/world-env-\w+/g, w.env);
-            const img = _loginScreen.querySelector('#world-stage-img');
-            if (img) {
-                img.src = w.img;
-                img.alt = `${w.name} planetary vista`;
-            }
+            _loginScreen.querySelectorAll('[data-world-img]').forEach((imgEl) => {
+                const active = imgEl.dataset.worldImg === key;
+                imgEl.classList.toggle('opacity-100', active);
+                imgEl.classList.toggle('opacity-0', !active);
+                imgEl.classList.toggle('pointer-events-none', !active);
+            });
             _setText('#world-stage-badge', w.badge);
             _setText('#world-stage-diff', w.diff);
             _setText('#world-stage-name', w.name);
@@ -278,10 +289,10 @@ function _bindLandingShowcases() {
     });
 
     const CAPTURES = [
-        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrDBplXkEEyXqrtyMJZucQ5Hle0dtRc4DnhJ7sNPW9wa127hCDN9RJaDtOjFQ20u3tTDro41SQ-iMI7p077WfYDYFS9Jrvj2_V6KWJYTOoF4bP1mp3VPlB_MCOtQqeKk4ZyNwS5oSVKawEqnGOIPI0NmrFHlK3xgrECNtWPY1B_ootz9QKnGkOoZ1zZnzbHFNACYTiExleBiIaq7hpqKGUbahWuJpkIjsg_1ToFPaoPdopYGMDqlIpvt41hrLj2yyA', title: 'CLASSIC SURVIVAL', caption: 'Survive the cosmic hazards and push your record further.' },
-        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrAEg8c8xusLuAQqkVgzcgVnVLhOQZwUYGpJXhAAk5YF6A2abNOkpMfU3Fy7JzxGAesz7UUNz23kI3-O9t_1_BhxlcdZc2hzuJAS6I_tpfqg8nV7rjsR08OO9EDZD4N2Lu1Swu1Wm1RMkirKfIyW5uA5AxMBpbdBTrTMNSmKv1PbEM_6jahaaIb7a0GhRweaHBWrcHwE24aCkzHQSVHpzqFaS5by3Vmwi08D8AU8_OqQEDe_7mZ_PINSExKkdwf_X0r64Q', title: 'TIME ATTACK', caption: 'Race against time through dangerous cosmic environments.' },
-        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrC4NwDG3rzh559VWiTGmvQRV-VGU_xoAByw3a6CAF4j--QCBszO59CSryQTKDawyzhpeK9AhA7X1yhMaM4HIqAFspTz3cjwnzysv60jGjbuRr6udRWB-MiOpeN2ghzE_mX5iUqLt3D4fOQsAuTAx31fwgZ18_syNTdjmTqienieHClpx_yqX4CIPLD2f5PMPV5_lT1mkYWmspfZcjwh04x1wjrb-CKLKsw6xW_6pomb4SWEB6b3ujNuPhlzshXT', title: 'MAGNET POWERUP', caption: 'Chain elevated cyan platforms and pull nearby coins with Magnet active.' },
-        { src: 'https://lh3.googleusercontent.com/aida/ALJJyrAaqzqeXWkF9ig_XXUwGjm4P30rejq1dRJzVe_OetT1scdDg4pE8c4w1grNAK3WeeXwsgtIDAWYYlGyL00SAFh9vZMId4PANU9zXGX8G-IwTURP56ZVE-8Sa98vfUhbgzKjM6g6MqrH1WWEkBr3B9FGFVp7BknS5Kf-cYlb24aOsZKRHxpVpao02qf8LIemoopcxIEt6maeEylSVHXzlvhQHfbdk5Yb5iS2N9baYTvMYZbYs6mSDRr2qWcKZRY', title: 'PB GHOST DUEL', caption: 'Race shoulder-to-shoulder against your own personal best ghost.' }
+        { src: 'assets/stitch/landing/image_3.png', title: 'CLASSIC SURVIVAL', caption: 'Survive the cosmic hazards and push your record further.' },
+        { src: 'assets/stitch/landing/image_4.png', title: 'TIME ATTACK', caption: 'Race against time through dangerous cosmic environments.' },
+        { src: 'assets/stitch/landing/image_2.png', title: 'MAGNET POWERUP', caption: 'Chain elevated cyan platforms and pull nearby coins with Magnet active.' },
+        { src: 'assets/stitch/worlds/image_4.png', title: 'PB GHOST DUEL', caption: 'Race shoulder-to-shoulder against your own personal best ghost.' }
     ];
     _loginScreen.querySelectorAll('[data-capture-tab]').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -479,6 +490,30 @@ function _setText(selector, value) {
 // ── Scroll reveal, hero starfield & subtle parallax ───────────────────────────
 function _initMotionAndStarfield() {
     const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Hero Earth Revolution Video lifecycle + reduced-motion fallback
+    const heroVideo = _loginScreen.querySelector('#hero-earth-video');
+    if (heroVideo) {
+        const showVideo = () => {
+            heroVideo.classList.remove('opacity-0');
+            heroVideo.classList.add('opacity-85');
+        };
+        if (!prefersReduced) {
+            if (heroVideo.readyState >= 2) showVideo();
+            heroVideo.addEventListener('canplay', showVideo, { once: true });
+            heroVideo.addEventListener('playing', showVideo, { once: true });
+            heroVideo.play().catch(() => {});
+            document.addEventListener('visibilitychange', () => {
+                if (document.hidden || _loginScreen.classList.contains('hidden')) {
+                    heroVideo.pause();
+                } else {
+                    heroVideo.play().catch(() => {});
+                }
+            });
+        } else {
+            heroVideo.pause();
+        }
+    }
 
     _loginScreen.querySelectorAll('[data-reveal-stagger]').forEach((group) => {
         Array.from(group.children).forEach((child, idx) => {
