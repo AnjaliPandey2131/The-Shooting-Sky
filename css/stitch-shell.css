@@ -59,14 +59,32 @@
     max-width: 100%;
 }
 
-/* Override legacy #login-screen fixed full-screen lock when using .stitch-shell */
-#login-screen.stitch-shell {
+/* Override legacy #login-screen / #dashboard-screen fixed full-screen lock when using .stitch-shell */
+#login-screen.stitch-shell,
+#dashboard-screen.stitch-shell {
     position: relative;
     inset: auto;
     z-index: 10;
     display: block;
     overflow: visible;
     background: none;
+}
+
+/* Legacy Phases 4-8 bridge host inside Stitch Mission Shell */
+#stitch-legacy-host .dash-main {
+    width: 100%;
+    max-width: 100%;
+    padding: 0;
+    overflow: visible;
+    height: auto;
+}
+
+#stitch-legacy-host .dash-panel {
+    display: none;
+}
+
+#stitch-legacy-host .dash-panel.active {
+    display: block;
 }
 
 html.stitch-smooth {

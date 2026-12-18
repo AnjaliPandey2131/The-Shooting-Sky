@@ -22,6 +22,7 @@ import { generateFriendCode } from './social.js';
 import { getTodaySeedKey } from './seed.js';
 import { resetTutorial } from './tutorial.js';
 import { attachAmbientSpace } from './ambientSpace.js';
+import { initMissionShell, updateMissionShellData, navigateTo } from './missionShell.js';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let _dashScreen     = null;
@@ -77,6 +78,7 @@ export async function showDashboard(firebaseUser) {
     _user = firebaseUser;
     if (!_dashScreen) _build();
     _dashScreen.classList.remove('hidden');
+    navigateTo('dashboard');
 
     _renderProfileSkeleton(firebaseUser);
     await _loadAndRender();
@@ -121,6 +123,7 @@ function _build() {
     const isLight = getTheme() === 'light';
     _dashScreen = document.createElement('div');
     _dashScreen.id = 'dashboard-screen';
+    _dashScreen.className = 'stitch-shell bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased';
     _dashScreen.innerHTML = `
         <div class="dash-layout">
 
@@ -479,8 +482,55 @@ function _build() {
     `;
 
     document.body.appendChild(_dashScreen);
-    attachAmbientSpace(_dashScreen);
     _bindDashEvents();
+
+    const legacyHost = initMissionShell(_dashScreen, {
+        onStartGame: () => {
+            sound.ensureAudioContext();
+            if (_startGameCb) _startGameCb();
+        },
+        onLogout: async () => {
+            await signOutUser();
+        },
+        onSelectMode: (modeId) => {
+            _selectedMode = modeId;
+            saveLocalModeId(modeId);
+            _renderModeSelector();
+        },
+        onSaveDisplayName: async (newName) => {
+            if (!_user) throw new Error('Not authenticated');
+            const clean = await updatePlayerDisplayName(_user.uid, newName);
+            if (_cachedProfile) _cachedProfile.displayName = clean;
+            _set('dash-name', clean);
+            const lvl = getLevelFromXp(_cachedProfile?.xp || 0);
+            syncFriendProfile(_user.uid, {
+                displayName: clean,
+                bestScore: _cachedProfile?.bestScore || 0,
+                highestStage: _cachedProfile?.highestStage || 1,
+                level: lvl.level
+            });
+            return clean;
+        },
+        onActivateLegacyPanel: (panelName, route) => {
+            _dashScreen.querySelector(`.nav-item[data-panel="${panelName}"]`)?.click();
+            if (route === 'friends' || route === 'friends-leaderboard') {
+                _dashScreen.querySelector('#dash-lb-mode-tabs .lb-mode-pill[data-lb-mode="friends"]')?.click();
+            }
+        },
+        onHowToPlay: () => {
+            document.getElementById('dash-guide-btn')?.click();
+        }
+    });
+
+    const dashLayout = _dashScreen.querySelector('.dash-layout');
+    const dashMain = _dashScreen.querySelector('.dash-main');
+    if (legacyHost && dashMain) {
+        legacyHost.appendChild(dashMain);
+    }
+    if (dashLayout) {
+        dashLayout.classList.add('hidden');
+    }
+
     sound.syncMuteUI();
     const themeIconEl = document.querySelector('#dash-theme-btn .theme-icon');
     if (themeIconEl) {
@@ -860,6 +910,20 @@ async function _loadAndRender() {
                 profile.highestStage || 1
             );
         }
+
+        let recentRuns = [];
+        try {
+            const recentRes = await fetchRecentRuns(_user.uid, 3);
+            recentRuns = recentRes?.runs || [];
+        } catch (e) {}
+
+        updateMissionShellData({
+            user: _user,
+            profile,
+            recentRuns,
+            activeWorldId: _selectedWorld,
+            activeModeId: _selectedMode
+        });
     } catch (err) {
         console.error('[Dashboard] Failed to load profile:', err);
     }
