@@ -521,6 +521,9 @@ function _build() {
         onRetrySave: () => {
             _retrySaveCb?.();
         },
+        onProfileMutated: async () => {
+            await _loadAndRender();
+        },
         onLogout: async () => {
             await signOutUser();
         },

@@ -25,6 +25,16 @@ import {
     loadFriendsLeaderboard,
     loadFriendManagement
 } from './socialViews.js';
+import {
+    getProgressionViewsHTML,
+    bindProgressionViews,
+    setProgressionContext,
+    loadStatisticsView,
+    loadMissionsView,
+    renderArmoryView,
+    renderAchievementsView,
+    loadHistoryView
+} from './progressionViews.js';
 
 let _root = null;
 let _callbacks = {};
@@ -40,13 +50,7 @@ const WORLD_IMAGES = {
     abyss: 'assets/stitch/worlds/image_5.png'
 };
 
-const ROUTE_TO_LEGACY_PANEL = {
-    stats: 'stats',
-    missions: 'missions',
-    achievements: 'missions',
-    armory: 'armory',
-    history: 'history'
-};
+const ROUTE_TO_LEGACY_PANEL = {};
 
 export function initMissionShell(containerEl, callbacks = {}) {
     _root = containerEl;
@@ -625,8 +629,9 @@ export function initMissionShell(containerEl, callbacks = {}) {
                 </div>
 
                 ${getSocialViewsHTML()}
+                ${getProgressionViewsHTML()}
 
-                <!-- ROUTE BRIDGE: Phases 7-8 Legacy Panels -->
+                <!-- ROUTE BRIDGE: Phase 8 Legacy Panels -->
                 <div id="stitch-legacy-host" class="hidden max-w-6xl mx-auto"></div>
             </main>
         </div>
@@ -644,6 +649,7 @@ export function initMissionShell(containerEl, callbacks = {}) {
     _root.appendChild(shell);
     _bindShellEvents();
     bindSocialViews(_root, navigateTo);
+    bindProgressionViews(_root, _callbacks.onProfileMutated);
     navigateTo('dashboard');
     return shell.querySelector('#stitch-legacy-host');
 }
@@ -818,6 +824,11 @@ export function navigateTo(route = 'dashboard') {
     const lbView = _root.querySelector('#ms-view-leaderboard');
     const flbView = _root.querySelector('#ms-view-friends-leaderboard');
     const frView = _root.querySelector('#ms-view-friends');
+    const stView = _root.querySelector('#ms-view-stats');
+    const misView = _root.querySelector('#ms-view-missions');
+    const armView = _root.querySelector('#ms-view-armory');
+    const achView = _root.querySelector('#ms-view-achievements');
+    const histView = _root.querySelector('#ms-view-history');
     const legacyHost = _root.querySelector('#stitch-legacy-host');
 
     dashView?.classList.toggle('hidden', route !== 'dashboard');
@@ -829,8 +840,13 @@ export function navigateTo(route = 'dashboard') {
     lbView?.classList.toggle('hidden', route !== 'leaderboard');
     flbView?.classList.toggle('hidden', route !== 'friends-leaderboard');
     frView?.classList.toggle('hidden', route !== 'friends');
+    stView?.classList.toggle('hidden', route !== 'stats');
+    misView?.classList.toggle('hidden', route !== 'missions');
+    armView?.classList.toggle('hidden', route !== 'armory');
+    achView?.classList.toggle('hidden', route !== 'achievements');
+    histView?.classList.toggle('hidden', route !== 'history');
 
-    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result', 'leaderboard', 'friends-leaderboard', 'friends']);
+    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result', 'leaderboard', 'friends-leaderboard', 'friends', 'stats', 'missions', 'armory', 'achievements', 'history']);
     const legacyPanel = ROUTE_TO_LEGACY_PANEL[route];
     const isLegacy = Boolean(legacyPanel) && !nativeRoutes.has(route);
     legacyHost?.classList.toggle('hidden', !isLegacy);
@@ -838,6 +854,11 @@ export function navigateTo(route = 'dashboard') {
     if (route === 'leaderboard') loadGlobalLeaderboard();
     else if (route === 'friends-leaderboard') loadFriendsLeaderboard();
     else if (route === 'friends') loadFriendManagement();
+    else if (route === 'stats') loadStatisticsView();
+    else if (route === 'missions') loadMissionsView();
+    else if (route === 'armory') renderArmoryView();
+    else if (route === 'achievements') renderAchievementsView();
+    else if (route === 'history') loadHistoryView(true);
 
     if (isLegacy) {
         _callbacks.onActivateLegacyPanel?.(legacyPanel, route);
@@ -870,6 +891,7 @@ export function navigateTo(route = 'dashboard') {
 export function updateMissionShellData({ user, profile, recentRuns = [], gameStats = [], activeWorldId = 'earth', activeModeId = 'classic', activeSkinId = 'cyan', activeAbilityId = 'dash' }) {
     if (!_root || !profile) return;
     setSocialContext(user, profile);
+    setProgressionContext({ user, profile, gameStats, activeSkinId, activeAbilityId });
 
     const displayName = profile.displayName || user?.displayName || 'Space Traveller';
     const firstName = displayName.split(' ')[0];
