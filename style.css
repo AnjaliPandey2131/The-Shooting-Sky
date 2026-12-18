@@ -37,13 +37,25 @@
     -webkit-user-select: none;
 }
 
-html, body {
+html {
     width: 100%;
-    height: 100%;
-    overflow: hidden;
+    min-height: 100%;
+    background-color: var(--bg-dark);
+}
+
+body {
+    width: 100%;
+    min-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
     background-color: var(--bg-dark);
     font-family: var(--font-body);
     color: #ffffff;
+}
+
+body.game-active {
+    height: 100%;
+    overflow: hidden;
     display: flex;
     justify-content: center;
     align-items: center;

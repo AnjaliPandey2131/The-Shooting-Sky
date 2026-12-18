@@ -133,6 +133,7 @@ async function _onGameOver(result) {
 
 // ── Game container visibility ─────────────────────────────────────────────────
 function _showGame() {
+    document.body.classList.add('game-active');
     const gc = document.getElementById('game-container');
     if (gc) {
         gc.style.display = '';
@@ -142,6 +143,7 @@ function _showGame() {
 }
 
 function _hideGame() {
+    document.body.classList.remove('game-active');
     const gc = document.getElementById('game-container');
     if (gc) {
         gc.style.display = 'none';

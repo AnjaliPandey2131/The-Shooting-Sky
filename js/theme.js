@@ -47,9 +47,10 @@ export function onThemeChange(cb) {
 const SUN_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>`;
 const MOON_SVG = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`;
 
-/** Update DOM attribute and all theme toggle button labels/icons. */
+/** Update DOM attribute, Tailwind dark class, and all theme toggle button labels/icons. */
 function _applyTheme() {
     document.documentElement.setAttribute('data-theme', _currentTheme);
+    document.documentElement.classList.toggle('dark', _currentTheme === 'dark');
     const isLight = _currentTheme === 'light';
     document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
         const icon = btn.querySelector('.theme-icon');
