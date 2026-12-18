@@ -31,6 +31,21 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if false;
       }
+
+      // ── Game-wise player statistics (per gameId) ──────────────────────
+      match /gameStats/{gameId} {
+        allow read: if request.auth != null && request.auth.uid == userId;
+        allow create, update: if request.auth != null
+                              && request.auth.uid == userId
+                              && _validGameStats();
+        allow delete: if false;
+      }
+    }
+
+    // ── Central Game Registry (read-only for authenticated players) ────────
+    match /gameRegistry/{gameId} {
+      allow read: if request.auth != null;
+      allow write: if false;
     }
 
     // ── Global Leaderboard (public to authenticated players, no emails) ────
@@ -75,7 +90,61 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ── Public Friend Profiles (no emails, lookup by friendCode) ──────────
+    // ── Public Player Profiles (no emails, lookup by friendId) ────────────
+    match /publicProfiles/{userId} {
+      allow read: if request.auth != null;
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && request.resource.data.uid == request.auth.uid
+                            && !request.resource.data.keys().hasAny(['email'])
+                            && request.resource.data.keys().hasAll(['uid','displayName','friendId','currentLevel'])
+                            && request.resource.data.displayName is string
+                            && request.resource.data.displayName.size() <= 32
+                            && request.resource.data.friendId is string
+                            && request.resource.data.currentLevel is int && request.resource.data.currentLevel >= 1;
+      allow delete: if false;
+    }
+
+    // ── Friend Requests (sender creates pending; receiver accepts/declines) ─
+    match /friendRequests/{requestId} {
+      allow read: if request.auth != null
+                  && (resource.data.senderUid == request.auth.uid
+                      || resource.data.receiverUid == request.auth.uid);
+      allow create: if request.auth != null
+                    && request.resource.data.senderUid == request.auth.uid
+                    && request.resource.data.receiverUid is string
+                    && request.resource.data.receiverUid != request.auth.uid
+                    && request.resource.data.requestId == requestId
+                    && request.resource.data.status == 'pending';
+      allow update: if request.auth != null
+                    && resource.data.receiverUid == request.auth.uid
+                    && resource.data.status == 'pending'
+                    && request.resource.data.status in ['accepted', 'declined']
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt']);
+      allow delete: if request.auth != null
+                    && resource.data.senderUid == request.auth.uid
+                    && resource.data.status == 'pending';
+    }
+
+    // ── Friendships (deterministic pair ID, requires accepted/pending req) ─
+    match /friendships/{friendshipId} {
+      allow read: if request.auth != null
+                  && request.auth.uid in resource.data.users;
+      allow create: if request.auth != null
+                    && request.auth.uid in request.resource.data.users
+                    && request.resource.data.users is list
+                    && request.resource.data.users.size() == 2
+                    && request.resource.data.status == 'accepted'
+                    && request.resource.data.friendshipId == friendshipId
+                    && request.resource.data.requestId is string
+                    && exists(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId))
+                    && get(/databases/$(database)/documents/friendRequests/$(request.resource.data.requestId)).data.receiverUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if request.auth != null
+                    && request.auth.uid in resource.data.users;
+    }
+
+    // ── Public Friend Profiles (legacy fallback, no emails) ───────────────
     match /friendProfiles/{userId} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
@@ -146,6 +215,7 @@ service cloud.firestore {
           && (!d.keys().hasAny(['completedWorlds']) || d.completedWorlds is list)
           && (!d.keys().hasAny(['unlockedAbilities']) || d.unlockedAbilities is list)
           && (!d.keys().hasAny(['selectedAbility']) || d.selectedAbility is string)
+          && (!d.keys().hasAny(['friendId']) || d.friendId is string)
           && (!d.keys().hasAny(['friendCode']) || d.friendCode is string)
           && (!d.keys().hasAny(['friends']) || (d.friends is list && d.friends.size() <= 50));
     }
@@ -164,7 +234,8 @@ service cloud.firestore {
                      'xp','level','unlockedAchievements','dailyRewardState',
                      'weeklyMissions','collectedArtifacts','completedWorlds',
                      'unlockedAbilities','selectedAbility',
-                     'friendCode','friends','bestDailySeedScore','bestDailySeedDate'];
+                     'friendId','friendCode','friends','bestDailySeedScore','bestDailySeedDate',
+                     'totalCompletions'];
       return request.resource.data.diff(resource.data).affectedKeys()
                                   .hasOnly(allowed)
           && (!request.resource.data.keys().hasAny(['totalGems'])
@@ -186,7 +257,35 @@ service cloud.firestore {
           && (!d.keys().hasAny(['mode']) || d.mode is string)
           && (!d.keys().hasAny(['maxCombo']) || (d.maxCombo is int && d.maxCombo >= 0))
           && (!d.keys().hasAny(['nearMissCount']) || (d.nearMissCount is int && d.nearMissCount >= 0))
-          && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0));
+          && (!d.keys().hasAny(['bossesDefeated']) || (d.bossesDefeated is int && d.bossesDefeated >= 0))
+          && (!d.keys().hasAny(['userId']) || d.userId == request.auth.uid)
+          && (!d.keys().hasAny(['gameId']) || d.gameId is string)
+          && (!d.keys().hasAny(['worldId']) || d.worldId is string)
+          && (!d.keys().hasAny(['gameMode']) || d.gameMode is string)
+          && (!d.keys().hasAny(['difficulty']) || d.difficulty is string)
+          && (!d.keys().hasAny(['xpEarned']) || (d.xpEarned is int && d.xpEarned >= 0))
+          && (!d.keys().hasAny(['energyRemaining']) || (d.energyRemaining is int && d.energyRemaining >= 0 && d.energyRemaining <= 100))
+          && (!d.keys().hasAny(['durationPlayed']) || (d.durationPlayed is int && d.durationPlayed >= 0))
+          && (!d.keys().hasAny(['completionStatus']) || d.completionStatus in ['completed', 'failed'])
+          && (!d.keys().hasAny(['performanceRating']) || d.performanceRating in ['S', 'A', 'B', 'C'])
+          && (!d.keys().hasAny(['rulesetVersion']) || d.rulesetVersion is string);
+    }
+
+    function _validGameStats() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['gameId','worldId','gameMode','difficulty',
+                              'totalAttempts','totalCompletions','totalFailures',
+                              'bestScore','highestXP','totalCoinsCollected'])
+          && d.gameId is string
+          && d.worldId is string
+          && d.gameMode is string
+          && d.difficulty is string
+          && d.totalAttempts is int && d.totalAttempts >= 1
+          && d.totalCompletions is int && d.totalCompletions >= 0
+          && d.totalFailures is int && d.totalFailures >= 0
+          && d.bestScore is int && d.bestScore >= 0
+          && d.highestXP is int && d.highestXP >= 0
+          && d.totalCoinsCollected is int && d.totalCoinsCollected >= 0;
     }
 
     function _validLeaderboardEntry() {

@@ -3984,3 +3984,389 @@ body.reduced-motion *::after {
 .community-card {
     padding: 10px 14px;
 }
+
+
+/* ============================================================================
+   TIME ATTACK — SPACE EXPEDITION MODAL, HUD & COMPLETION SCREEN
+   ============================================================================ */
+
+.expedition-mode-card {
+    border-color: rgba(56, 189, 248, 0.35);
+}
+
+.ta-modal-card {
+    width: min(94vw, 720px);
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 20px 22px;
+    border-radius: 16px;
+}
+
+.ta-mission-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.ta-mission-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 18px 16px;
+    gap: 8px;
+    border-radius: 14px;
+    transition: transform 0.14s ease, border-color 0.18s ease;
+}
+
+.ta-mission-card:hover {
+    transform: translateY(-2px);
+}
+
+.ta-card-moderate {
+    border-color: rgba(56, 189, 248, 0.45) !important;
+}
+
+.ta-card-hard {
+    border-color: rgba(244, 63, 94, 0.5) !important;
+}
+
+.ta-rocket-art {
+    height: 68px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ta-badge {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 3px 10px;
+    border-radius: 999px;
+}
+
+.ta-badge-mod {
+    background: rgba(56, 189, 248, 0.16);
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #38bdf8;
+}
+
+.ta-badge-hard {
+    background: rgba(244, 63, 94, 0.18);
+    border: 1px solid rgba(244, 63, 94, 0.6);
+    color: #fb7185;
+}
+
+.ta-card-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.96rem;
+    font-weight: 800;
+    margin: 2px 0 0;
+}
+
+.ta-card-duration {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #facc15;
+}
+
+.ta-card-desc {
+    font-size: 0.76rem;
+    line-height: 1.4;
+    opacity: 0.85;
+    flex: 1;
+}
+
+.ta-play-btn {
+    width: 100%;
+    margin-top: 6px;
+}
+
+.ta-play-hard {
+    background: linear-gradient(135deg, #f43f5e, #fb923c) !important;
+}
+
+/* Expedition Top-Center Progress & Event HUD */
+.expedition-hud {
+    width: min(340px, 60vw);
+    margin-top: 4px;
+    padding: 5px 10px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.exp-hud-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.62rem;
+    font-weight: 700;
+}
+
+.exp-dest-label {
+    color: #38bdf8;
+}
+
+.exp-event-label {
+    color: #fde047;
+    white-space: nowrap;
+}
+
+.exp-prog-text {
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+}
+
+.exp-bar-outer {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+
+.exp-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #38bdf8, #a855f7);
+    transition: width 0.15s linear;
+}
+
+/* Expedition Result Screen */
+.exp-result-panel {
+    max-width: 560px;
+    width: min(94vw, 560px);
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 18px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+
+.exp-res-title.exp-success {
+    color: #34d399 !important;
+    text-shadow: 0 0 18px rgba(52, 211, 153, 0.55) !important;
+}
+
+.exp-stats-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    width: 100%;
+}
+
+@media (max-width: 680px) {
+    .ta-mission-grid {
+        grid-template-columns: 1fr;
+    }
+    .exp-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    }
+}
+
+@media (max-height: 520px) {
+    .expedition-hud {
+        width: min(240px, 46vw);
+        padding: 3px 8px;
+    }
+    .exp-result-panel {
+        padding: 10px 14px !important;
+        gap: 6px !important;
+    }
+    .exp-stats-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+}
+
+
+/* ============================================================================
+   CENTRAL GAME REGISTRY — GAME-WISE PERFORMANCE & SAVE STATUS
+   ============================================================================ */
+
+.save-status-line {
+    font-size: 0.72rem;
+    font-weight: 600;
+    min-height: 16px;
+    text-align: center;
+    margin-top: 2px;
+}
+
+.perf-filter-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+}
+
+.perf-select-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    opacity: 0.88;
+}
+
+.perf-select-wrap select {
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    background: rgba(15, 23, 42, 0.75);
+    color: #f8fafc;
+    font-size: 0.78rem;
+}
+
+[data-theme="light"] .perf-select-wrap select {
+    background: #ffffff;
+    color: #0f172a;
+}
+
+.perf-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+@media (max-width: 680px) {
+    .perf-filter-row {
+        grid-template-columns: 1fr;
+    }
+    .perf-summary-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+
+/* ============================================================================
+   FRIENDS SYSTEM & PROFILE PREVIEW MODAL
+   ============================================================================ */
+
+.friends-code-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+.copy-id-btn {
+    padding: 4px 10px !important;
+    font-size: 0.68rem !important;
+}
+.friend-search-preview {
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(56, 189, 248, 0.1);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+}
+.fp-found-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+.fp-found-info {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.78rem;
+}
+.fp-found-info span {
+    font-size: 0.7rem;
+    opacity: 0.8;
+}
+.friends-subtabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 4px;
+}
+.fr-sub-pill {
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.55);
+    color: #94a3b8;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.fr-sub-pill.active {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: #38bdf8;
+    color: #38bdf8;
+}
+[data-theme="light"] .fr-sub-pill {
+    background: rgba(255, 255, 255, 0.72);
+    color: #475569;
+}
+[data-theme="light"] .fr-sub-pill.active {
+    background: rgba(14, 165, 233, 0.14);
+    color: #0284c7;
+    border-color: #0284c7;
+}
+.friends-comp-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 4px;
+}
+.friends-comp-filters select {
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(15, 23, 42, 0.75);
+    color: #f8fafc;
+    font-size: 0.74rem;
+}
+[data-theme="light"] .friends-comp-filters select {
+    background: #ffffff;
+    color: #0f172a;
+}
+.fr-mini-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+}
+.friend-preview-card {
+    max-width: 480px;
+    width: min(92vw, 480px);
+}
+.fp-hero {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.fp-avatar {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid #38bdf8;
+}
+.fp-name {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.fp-id {
+    font-size: 0.76rem;
+    opacity: 0.8;
+}
+.fp-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}

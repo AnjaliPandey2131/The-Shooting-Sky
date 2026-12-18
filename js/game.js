@@ -38,13 +38,15 @@ import { ArtifactManager } from './artifacts.js';
 import { getAbilityById, getSavedAbilityId } from './abilities.js';
 import { GhostManager, loadLocalBestGhost, saveLocalBestGhost } from './ghost.js';
 import { createSeededRng, getTodaySeedKey } from './seed.js';
+import { SpaceExpeditionMode, isExpeditionMode } from './spaceExpedition.js';
 
 export const GAME_STATE = {
     MENU: 0,
     INTRO: 1,
     PLAYING: 2,
     GAMEOVER: 3,
-    REVIVE: 4
+    REVIVE: 4,
+    EXPEDITION: 5
 };
 
 export class GameEngine {
@@ -76,6 +78,7 @@ export class GameEngine {
         this.boss = new BossManager();
         this.artifacts = new ArtifactManager();
         this.ghost = new GhostManager();
+        this.expedition = new SpaceExpeditionMode();
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
         this.settings = loadSettings();
@@ -99,6 +102,8 @@ export class GameEngine {
         this.floatingTexts = [];
         this._lastRunPayload = null;
         this._lastRunOptions = {};
+        this._currentRunId = null;
+        this._currentRunStartedAt = null;
         this.availableGems = 0;
         this.gemsSpentThisRun = 0;
         this.revivesUsed = 0;
@@ -192,17 +197,17 @@ export class GameEngine {
                 sound.toggleMute();
             }
 
-            if ((e.code === 'Escape' || e.code === 'KeyP' || e.code === 'Space') && this.state === GAME_STATE.PLAYING) {
+            if ((e.code === 'Escape' || e.code === 'KeyP' || e.code === 'Space') && (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION)) {
                 this._togglePause();
                 return;
             }
 
-            if (this.state === GAME_STATE.PLAYING && !this.isPaused) {
+            if ((this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION) && !this.isPaused) {
                 if (e.code === 'ArrowLeft'  || e.code === 'KeyA') this.keys.left  = true;
                 if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
                 if (e.code === 'ArrowUp'    || e.code === 'KeyW') this.keys.jump  = true;
                 if (e.code === 'ArrowDown'  || e.code === 'KeyS') this.keys.down  = true;
-                if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
+                if (this.state === GAME_STATE.PLAYING && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE')) {
                     this._triggerDashAbility();
                 }
             }
@@ -220,12 +225,12 @@ export class GameEngine {
 
         // Auto-pause cleanly when tab/app goes to background
         document.addEventListener('visibilitychange', () => {
-            if (document.hidden && this.state === GAME_STATE.PLAYING && !this.isPaused) {
+            if (document.hidden && (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION) && !this.isPaused) {
                 this._togglePause();
             }
         });
         window.addEventListener('blur', () => {
-            if (this.state === GAME_STATE.PLAYING && !this.isPaused) {
+            if ((this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION) && !this.isPaused) {
                 this._togglePause();
             }
         });
@@ -253,7 +258,18 @@ export class GameEngine {
         });
 
         document.getElementById('hud-pause-btn')?.addEventListener('click', () => {
-            if (this.state === GAME_STATE.PLAYING) this._togglePause();
+            if (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION) this._togglePause();
+        });
+
+        document.getElementById('exp-retry-btn')?.addEventListener('click', () => {
+            sound.ensureAudioContext();
+            this.startGame();
+        });
+
+        document.getElementById('exp-dashboard-btn')?.addEventListener('click', () => {
+            this.state = GAME_STATE.MENU;
+            this._setTouchControlsVisible(false);
+            if (this._onReturnToDashboardCb) this._onReturnToDashboardCb();
         });
 
         document.getElementById('pause-resume-btn')?.addEventListener('click', () => {
@@ -378,7 +394,8 @@ export class GameEngine {
 
             const onPointerDown = (e) => {
                 e.preventDefault();
-                if (this.state !== GAME_STATE.PLAYING || this.isPaused || this.tutorialPaused) return;
+                if (this.state !== GAME_STATE.PLAYING && this.state !== GAME_STATE.EXPEDITION) return;
+                if (this.isPaused || this.tutorialPaused) return;
 
                 // Register input flag immediately before any audio/haptic side effects
                 activePointers.add(e.pointerId);
@@ -502,6 +519,7 @@ export class GameEngine {
         this.state = GAME_STATE.MENU;
         this._resumeFromPause(true);
         this._setTouchControlsVisible(false);
+        this.ui._hudCache = {};
         this.rageBait.reset(sound);
         this.ui.showStartScreen();
     }
@@ -525,7 +543,7 @@ export class GameEngine {
     _resumeFromPause(silent = false) {
         this.isPaused = false;
         if (this.pauseOverlay) this.pauseOverlay.classList.add('hidden');
-        if (!silent && this.state === GAME_STATE.PLAYING) {
+        if (!silent && (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION)) {
             this._setTouchControlsVisible(true);
         }
     }
@@ -551,6 +569,10 @@ export class GameEngine {
         this.nearMissCount = 0;
         this.floatingTexts = [];
         this._lastRunPayload = null;
+        this._currentRunId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        this._currentRunStartedAt = Date.now();
 
         if (this._isTouchDevice()) {
             this._requestFullscreen();
@@ -560,6 +582,7 @@ export class GameEngine {
         this._runSaved = false; // reset save guard for new run
         this._resumeFromPause(true);
         this._setTouchControlsVisible(false);
+        this.ui._hudCache = {};
         this.shakeTimer = 0;
         this.shakeIntensity = 0;
         this.particles.reset();
@@ -598,9 +621,20 @@ export class GameEngine {
             touchAbBtn.classList.toggle('hidden', this.activeAbilityId !== 'dash');
         }
         this.tutorialPaused = false;
-        this.tutorial.start(Boolean(opts.forceTutorial));
         this._clearTouchInputs();
 
+        // Route Time Attack (60s / 120s) to the dedicated Space Expedition engine
+        if (isExpeditionMode(this.activeMode.id)) {
+            this.tutorial.stop();
+            this.expedition.reset(this.activeMode.id);
+            this.state = GAME_STATE.EXPEDITION;
+            this.ui.hideAllOverlays();
+            this.ui.showHUD();
+            this._setTouchControlsVisible(true);
+            return;
+        }
+
+        this.tutorial.start(Boolean(opts.forceTutorial));
         this.state = GAME_STATE.INTRO;
         this.introTimer = 0;
         this.rocketY = CONFIG.CANVAS_HEIGHT;
@@ -695,6 +729,68 @@ export class GameEngine {
         this._finalizeGameOver(this.pendingDeathReason || 'Crushed by a falling hazard!');
     }
 
+    _finalizeExpedition(success, reason) {
+        if (this.state === GAME_STATE.GAMEOVER) return;
+        this.state = GAME_STATE.GAMEOVER;
+        this._clearTouchInputs();
+        this._setTouchControlsVisible(false);
+
+        const exp = this.expedition;
+        const cfg = exp.cfg;
+        if (success) {
+            sound.playShieldEarned();
+            this.particles.createExplosion(exp.rocket.x, exp.rocket.y, cfg.accent, 45, 1.8);
+            this.particles.createExplosion(exp.rocket.x, exp.rocket.y, '#facc15', 30, 1.5);
+        } else {
+            sound.playImpact();
+            sound.playWomp();
+            this._triggerShake(10, 0.35);
+            this.particles.createExplosion(exp.rocket.x, exp.rocket.y, '#f43f5e', 38, 1.6);
+        }
+
+        const totalCoins = exp.coinsCollected + (success ? cfg.rewardCoinsBonus : 0);
+        const finalScore = Math.floor(exp.score);
+        const survivalTime = Math.round(exp.elapsed);
+        const xpPreview = Math.round((25 + finalScore / 120 + survivalTime * 1.2 + totalCoins * 4) * 1.2 + (success ? cfg.xpBonus : 0));
+
+        setTimeout(() => {
+            this.ui.showExpeditionResult({
+                success,
+                reason,
+                cfg,
+                elapsed: exp.elapsed,
+                progress: exp.progress,
+                coinsCollected: totalCoins,
+                energyRemaining: exp.energy,
+                xpEarned: xpPreview
+            });
+        }, 420);
+
+        if (!this._runSaved) {
+            this._lastRunPayload = {
+                runId: this._currentRunId,
+                startedAtMs: this._currentRunStartedAt,
+                score: finalScore,
+                coinsCollected: totalCoins,
+                gemsCollected: success && cfg.rocketType === 'interceptor' ? 1 : 0,
+                netGemsDelta: success && cfg.rocketType === 'interceptor' ? 1 : 0,
+                highestStageReached: success ? 5 : Math.max(1, Math.min(5, Math.ceil((exp.progress / 100) * 5))),
+                highestStageName: cfg.destination,
+                survivalTime,
+                energyRemaining: Math.round(exp.energy),
+                stageWiseCoinAnalytics: [totalCoins, 0, 0, 0, 0],
+                gameStatus: success ? 'completed' : 'failed',
+                mode: cfg.id,
+                worldId: this.activeWorld.id,
+                maxCombo: 0,
+                nearMissCount: exp.nearMisses,
+                bossesDefeated: 0,
+                recordsToLeaderboard: false
+            };
+            this._persistRun(this._lastRunPayload);
+        }
+    }
+
     _finalizeGameOver(reason) {
         if (this.state === GAME_STATE.GAMEOVER) return;
         this.state = GAME_STATE.GAMEOVER;
@@ -767,6 +863,8 @@ export class GameEngine {
                 // Daily Seed runs attach today's seedKey
             }
             this._lastRunPayload = {
+                runId:               this._currentRunId,
+                startedAtMs:         this._currentRunStartedAt,
                 score:               finalScore,
                 coinsCollected:      totalCoins,
                 gemsCollected,
@@ -774,6 +872,7 @@ export class GameEngine {
                 highestStageReached: stageLevel,
                 highestStageName:    stageName,
                 survivalTime:        Math.round(survivalTime),
+                energyRemaining:     Math.round(this.energy.energy || 0),
                 stageWiseCoinAnalytics: intervalCoins,
                 gameStatus:          'completed',
                 mode:                modeId,
@@ -793,9 +892,23 @@ export class GameEngine {
     /** Saves run to Firestore. Provides safe retry on failure without duplicating. */
     async _persistRun(runData) {
         if (this._runSaved) return;
+        const setSaveStatus = (msg, ok = true) => {
+            ['go-save-status', 'exp-save-status'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.textContent = msg;
+                    el.style.color = ok ? '#34d399' : '#fb7185';
+                }
+            });
+        };
+
         try {
             const user = getCurrentUser();
-            if (!user) return; // No authenticated user; skip silently
+            if (!user) {
+                setSaveStatus('Sign in required to save cloud progress.', false);
+                return;
+            }
+            setSaveStatus('Saving run to cloud…', true);
 
             const res = await saveGameRun(user.uid, runData);
             const { isNewBest, xpEarned, leveledUp, newLevel, newlyUnlockedAchievements } = res;
@@ -804,6 +917,7 @@ export class GameEngine {
                 saveLocalBestGhost(this.ghost.exportGhost('PB GHOST'));
             }
             if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.add('hidden');
+            setSaveStatus(`✓ Saved to Cloud (${res.gameId} · Rating ${res.performanceRating})`, true);
 
             // Update Game Over extra info with XP, Level Up, and unlocked Achievements
             if (this.ui.goExtraInfo) {
@@ -871,17 +985,41 @@ export class GameEngine {
         }
 
         if (this.isPaused || this.tutorialPaused) {
-            this.spaceBackground.update(dt);
+            if (this.state === GAME_STATE.EXPEDITION) {
+            this.expedition.update(dt, this.keys, sound, this.particles, {
+                onEnd: (success, reason) => this._finalizeExpedition(success, reason)
+            });
+            this.ui.updateExpeditionHUD(this.expedition);
+            return;
+        }
+
+        this.spaceBackground.update(dt);
             return;
         }
 
         if (this.state === GAME_STATE.REVIVE) {
-            this.spaceBackground.update(dt);
+            if (this.state === GAME_STATE.EXPEDITION) {
+            this.expedition.update(dt, this.keys, sound, this.particles, {
+                onEnd: (success, reason) => this._finalizeExpedition(success, reason)
+            });
+            this.ui.updateExpeditionHUD(this.expedition);
+            return;
+        }
+
+        this.spaceBackground.update(dt);
             this.reviveTimer -= dt;
             this._updateReviveUI();
             if (this.reviveTimer <= 0) {
                 this._skipRevive();
             }
+            return;
+        }
+
+        if (this.state === GAME_STATE.EXPEDITION) {
+            this.expedition.update(dt, this.keys, sound, this.particles, {
+                onEnd: (success, reason) => this._finalizeExpedition(success, reason)
+            });
+            this.ui.updateExpeditionHUD(this.expedition);
             return;
         }
 
@@ -1172,6 +1310,13 @@ export class GameEngine {
             const dy = (Math.random() - 0.5) * 2 * this.shakeIntensity;
             this.ctx.translate(dx, dy);
         }
+        if (this.state === GAME_STATE.EXPEDITION) {
+            this.expedition.draw(this.ctx, this.settings?.performanceMode);
+            this.particles.updateAndDraw(this.ctx, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT, this._lastDt || 1 / 60);
+            this.ctx.restore();
+            return;
+        }
+
         this.spaceBackground.draw(this.ctx, this.cameraOffset);
 
         if (this.state === GAME_STATE.INTRO) {

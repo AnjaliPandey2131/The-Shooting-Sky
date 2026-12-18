@@ -62,6 +62,16 @@
                         <div id="boss-bar-fill" class="boss-bar-fill"></div>
                     </div>
                 </div>
+                <div id="expedition-hud" class="expedition-hud hidden">
+                    <div class="exp-hud-row">
+                        <span id="exp-dest-label" class="exp-dest-label">DEST: MARS ORBIT</span>
+                        <span id="exp-event-label" class="exp-event-label">CRUISING</span>
+                        <span id="exp-prog-text" class="exp-prog-text">0%</span>
+                    </div>
+                    <div class="exp-bar-outer">
+                        <div id="exp-bar-fill" class="exp-bar-fill"></div>
+                    </div>
+                </div>
             </div>
 
             <!-- Top Right: Score + Theme + Audio + Pause -->
@@ -289,6 +299,7 @@
                 </div>
 
                 <div id="go-extra-info" class="go-extra-info"></div>
+                <div id="go-save-status" class="save-status-line"></div>
 
                 <div id="new-record-badge" class="new-record-badge hidden">
                     ★ NEW HIGH SCORE! ★
@@ -305,6 +316,54 @@
                     </button>
                     <button id="dashboard-btn" class="secondary-btn dashboard-return-btn">
                         <span>📊 DASHBOARD</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dedicated Time Attack: Space Expedition Completion Screen -->
+        <div id="expedition-result-screen" class="overlay-screen hidden">
+            <div class="menu-card glass-panel gameover-panel exp-result-panel">
+                <div class="danger-header">
+                    <div id="exp-res-badge" class="ta-badge ta-badge-mod">SURVIVAL EXPEDITION</div>
+                    <h2 id="exp-res-title" class="gameover-title exp-res-title">MISSION COMPLETED!</h2>
+                    <p id="exp-res-reason" class="death-reason">Arrived safely at Mars Orbit!</p>
+                </div>
+
+                <div class="stats-grid exp-stats-grid">
+                    <div class="stat-box">
+                        <span class="stat-lbl">SURVIVAL TIME</span>
+                        <span id="exp-res-time" class="stat-val">00:00</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">PROGRESS</span>
+                        <span id="exp-res-progress" class="stat-val glowing-text">100%</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">COINS</span>
+                        <span id="exp-res-coins" class="stat-val highlight-gold">0 🪙</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">ENERGY LEFT</span>
+                        <span id="exp-res-energy" class="stat-val">0%</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">XP EARNED</span>
+                        <span id="exp-res-xp" class="stat-val">+0 XP</span>
+                    </div>
+                    <div class="stat-box">
+                        <span class="stat-lbl">RATING</span>
+                        <span id="exp-res-rating" class="stat-val highlight-gold">S</span>
+                    </div>
+                </div>
+
+                <div id="exp-save-status" class="save-status-line"></div>
+                <div class="actions button-row">
+                    <button id="exp-retry-btn" class="primary-btn glowing-btn" type="button">
+                        <span>RETRY MISSION</span>
+                    </button>
+                    <button id="exp-dashboard-btn" class="secondary-btn dashboard-return-btn" type="button">
+                        <span>COMMAND DECK</span>
                     </button>
                 </div>
             </div>

@@ -42,6 +42,12 @@ export class UIManager {
         this.bossHudName   = document.getElementById('boss-hud-name');
         this.bossHudHpText = document.getElementById('boss-hud-hp-text');
         this.bossBarFill   = document.getElementById('boss-bar-fill');
+        this.expeditionHud = document.getElementById('expedition-hud');
+        this.expDestLabel  = document.getElementById('exp-dest-label');
+        this.expEventLabel = document.getElementById('exp-event-label');
+        this.expProgText   = document.getElementById('exp-prog-text');
+        this.expBarFill    = document.getElementById('exp-bar-fill');
+        this.expResultScreen = document.getElementById('expedition-result-screen');
 
         // HUD diff cache to avoid 60Hz DOM thrashing
         this._hudCache = {};
@@ -137,6 +143,8 @@ export class UIManager {
     hideAllOverlays() {
         if (this.startScreen)    this.startScreen.classList.add('hidden');
         if (this.gameoverScreen) this.gameoverScreen.classList.add('hidden');
+        if (this.expResultScreen) this.expResultScreen.classList.add('hidden');
+        if (this.expeditionHud)  this.expeditionHud.classList.add('hidden');
         if (this.hudLayer)       this.hudLayer.classList.add('hidden');
         if (this.aboutScreen)    this.aboutScreen.classList.add('hidden');
     }
@@ -350,6 +358,91 @@ export class UIManager {
             if (this.bossHudHpText) this.bossHudHpText.textContent = `${pct}%`;
             if (this.bossBarFill) this.bossBarFill.style.width = `${pct}%`;
         }
+    }
+
+    updateExpeditionHUD(exp) {
+        if (!exp) return;
+        if (this.expeditionHud && this._hudCache.expVisible !== true) {
+            this._hudCache.expVisible = true;
+            this.expeditionHud.classList.remove('hidden');
+        }
+        const lvlText = exp.cfg.rocketType === 'interceptor' ? 'HARD' : 'MOD';
+        if (this._hudCache.lvl !== lvlText) {
+            this._hudCache.lvl = lvlText;
+            this.hudLevelVal.textContent = lvlText;
+            this.hudLevelName.textContent = exp.cfg.destination;
+        }
+        const timeStr = this.formatTime(Math.ceil(exp.remaining));
+        if (this._hudCache.time !== timeStr) {
+            this._hudCache.time = timeStr;
+            this.hudTimeVal.textContent = timeStr;
+        }
+        const scoreStr = Math.floor(exp.score).toLocaleString();
+        if (this._hudCache.score !== scoreStr) {
+            this._hudCache.score = scoreStr;
+            this.hudScoreVal.textContent = scoreStr;
+        }
+        if (this.hudCoinVal && this._hudCache.coins !== exp.coinsCollected) {
+            this._hudCache.coins = exp.coinsCollected;
+            this.hudCoinVal.textContent = exp.coinsCollected;
+        }
+        const pct = Math.round(exp.energy);
+        if (this.energyFill && this._hudCache.pct !== pct) {
+            this._hudCache.pct = pct;
+            this.energyFill.style.width = `${pct}%`;
+            if (this.energyTip) this.energyTip.style.left = `calc(${pct}% - 4px)`;
+            if (this.energyPct) this.energyPct.textContent = `${pct}%`;
+        }
+        const progPct = Math.min(100, Math.round(exp.progress));
+        if (this._hudCache.expProg !== progPct) {
+            this._hudCache.expProg = progPct;
+            if (this.expProgText) this.expProgText.textContent = `${progPct}%`;
+            if (this.expBarFill) this.expBarFill.style.width = `${progPct}%`;
+        }
+        if (this.expDestLabel && this._hudCache.expDest !== exp.cfg.destination) {
+            this._hudCache.expDest = exp.cfg.destination;
+            this.expDestLabel.textContent = `DEST: ${exp.cfg.destination}`;
+        }
+        if (this.expEventLabel && this._hudCache.expEvent !== exp.activeEventLabel) {
+            this._hudCache.expEvent = exp.activeEventLabel;
+            this.expEventLabel.textContent = exp.activeEventLabel;
+        }
+    }
+
+    showExpeditionResult({ success, reason, cfg, elapsed, progress, coinsCollected, energyRemaining, xpEarned = 0 }) {
+        if (!this.expResultScreen) return;
+        const badgeEl  = document.getElementById('exp-res-badge');
+        const titleEl  = document.getElementById('exp-res-title');
+        const reasonEl = document.getElementById('exp-res-reason');
+        const timeEl   = document.getElementById('exp-res-time');
+        const progEl   = document.getElementById('exp-res-progress');
+        const coinsEl  = document.getElementById('exp-res-coins');
+        const energyEl = document.getElementById('exp-res-energy');
+        const xpEl     = document.getElementById('exp-res-xp');
+        const rateEl   = document.getElementById('exp-res-rating');
+
+        if (badgeEl) {
+            badgeEl.textContent = cfg.title;
+            badgeEl.className = `ta-badge ${cfg.rocketType === 'interceptor' ? 'ta-badge-hard' : 'ta-badge-mod'}`;
+        }
+        if (titleEl) {
+            titleEl.textContent = success ? 'MISSION COMPLETED!' : 'MISSION FAILED';
+            titleEl.classList.toggle('exp-success', success);
+        }
+        if (reasonEl) reasonEl.textContent = reason || '';
+        if (timeEl) timeEl.textContent = this.formatTime(elapsed);
+        if (progEl) progEl.textContent = `${Math.min(100, Math.round(progress))}%`;
+        if (coinsEl) coinsEl.textContent = `${coinsCollected} 🪙`;
+        if (energyEl) energyEl.textContent = `${Math.max(0, Math.round(energyRemaining))}%`;
+        if (xpEl) xpEl.textContent = `+${xpEarned} XP`;
+
+        let rating = 'C';
+        if (success && energyRemaining >= 40) rating = 'S';
+        else if (success) rating = 'A';
+        else if (progress >= 60) rating = 'B';
+        if (rateEl) rateEl.textContent = rating;
+
+        this.expResultScreen.classList.remove('hidden');
     }
 
     updateGemHUD(gemCount = 0) {

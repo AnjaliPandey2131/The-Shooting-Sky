@@ -5,7 +5,8 @@
    ------------------------------------------------------------- */
 
 import { signOutUser }                from './auth.js';
-import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntry, saveSelectedWorld, unlockAndEquipSkin, equipSkin, unlockAndEquipAbility, equipAbility, claimDailyReward, updatePlayerDisplayName, syncFriendProfile, addFriendByCode, fetchFriendsLeaderboard, fetchDailySeedLeaderboard, fetchCommunityGoal } from './db.js';
+import { loadUserProfile, fetchRecentRuns, fetchLeaderboard, syncLeaderboardEntry, saveSelectedWorld, unlockAndEquipSkin, equipSkin, unlockAndEquipAbility, equipAbility, claimDailyReward, updatePlayerDisplayName, syncFriendProfile, syncPublicProfile, findPlayerByFriendId, sendFriendRequest, fetchFriendRequests, acceptFriendRequest, declineFriendRequest, cancelFriendRequest, fetchMyFriends, removeFriend, fetchComparableFriendsLeaderboard, fetchDailySeedLeaderboard, fetchCommunityGoal, fetchGameStats } from './db.js';
+import { resolveGameConfig } from './gameRegistry.js';
 import { toggleTheme, getTheme }      from './theme.js';
 import { sound }                      from './audio.js';
 import { WORLDS, isWorldUnlocked, getSavedWorldId, saveLocalWorldId } from './worlds.js';
@@ -34,6 +35,7 @@ let _selectedSkin   = getSavedSkinId();
 let _selectedAbility = getSavedAbilityId();
 let _ownedArtifacts = [];
 let _lbMode         = 'classic';
+let _friendsSubTab  = 'leaderboard';
 let _currentStreak  = 0;
 let _totalGems      = 0;
 let _cachedProfile  = null;
@@ -243,13 +245,35 @@ function _build() {
                     </div>
                     <div id="dash-friends-bar" class="friends-bar glass-panel hidden">
                         <div class="friends-code-row">
-                            <span>Your Code: <strong id="dash-my-friend-code">SS-XXXXXX</strong></span>
+                            <span>Your Friend ID: <strong id="dash-my-friend-code">SS-XXXXXX</strong></span>
+                            <button id="copy-friend-id-btn" class="secondary-btn copy-id-btn" type="button">Copy ID</button>
                         </div>
                         <div class="friends-add-row">
-                            <input id="friend-code-input" type="text" maxlength="12" placeholder="Enter Friend Code (SS-...)">
-                            <button id="add-friend-btn" class="primary-btn claim-reward-btn" type="button">Add Friend</button>
+                            <input id="friend-code-input" type="text" maxlength="14" placeholder="Enter Friend ID (e.g. SS-ANJALI82)">
+                            <button id="add-friend-btn" class="primary-btn claim-reward-btn" type="button">Find Player</button>
                         </div>
+                        <div id="friend-search-preview" class="friend-search-preview hidden"></div>
                         <div id="friend-add-msg" class="friend-add-msg"></div>
+
+                        <div id="friends-subtabs" class="friends-subtabs">
+                            <button class="fr-sub-pill active" data-fr-tab="leaderboard" type="button">Leaderboard</button>
+                            <button class="fr-sub-pill" data-fr-tab="friends" type="button">My Friends</button>
+                            <button class="fr-sub-pill" data-fr-tab="received" type="button">Received</button>
+                            <button class="fr-sub-pill" data-fr-tab="sent" type="button">Sent</button>
+                        </div>
+
+                        <div id="friends-comp-filters" class="friends-comp-filters">
+                            <select id="fr-mode-select">
+                                <option value="classic">Classic Survival</option>
+                                <option value="time_attack_120">Time Attack (120s Mod)</option>
+                                <option value="time_attack_60">Time Attack (60s Hard)</option>
+                                <option value="challenge">Challenge Mode</option>
+                                <option value="daily_seed">Daily Seed</option>
+                            </select>
+                            <select id="fr-world-select">
+                                ${WORLDS.map(w => `<option value="${w.id}">${w.name}</option>`).join('')}
+                            </select>
+                        </div>
                     </div>
                     <div id="dash-leaderboard-list" class="leaderboard-list">
                         <div class="history-loading">Loading…</div>
@@ -323,9 +347,37 @@ function _build() {
                     <div id="dash-abilities-grid" class="armory-grid"></div>
                 </div>
 
-                <!-- 5. History panel -->
+                <!-- 5. History & Game-Wise Performance panel -->
                 <div id="dash-panel-history" class="dash-panel">
-                    <h2 class="dash-heading">Recent Games</h2>
+                    <h2 class="dash-heading">Game-Wise Performance</h2>
+                    <div class="perf-filter-row glass-panel">
+                        <label class="perf-select-wrap">
+                            <span>Game Mode</span>
+                            <select id="perf-mode-select">
+                                <option value="classic">Classic Survival</option>
+                                <option value="time_attack_120">Time Attack Moderate (120s)</option>
+                                <option value="time_attack_60">Time Attack Hard (60s)</option>
+                                <option value="challenge">Challenge Mode</option>
+                                <option value="daily_seed">Daily Seed</option>
+                            </select>
+                        </label>
+                        <label class="perf-select-wrap">
+                            <span>World</span>
+                            <select id="perf-world-select">
+                                ${WORLDS.map(w => `<option value="${w.id}">${w.name}</option>`).join('')}
+                            </select>
+                        </label>
+                    </div>
+                    <div id="perf-summary-grid" class="perf-summary-grid">
+                        <div class="stat-card glass-panel"><div class="stat-card-label">Attempts</div><div id="perf-attempts" class="stat-card-value">0</div></div>
+                        <div class="stat-card glass-panel"><div class="stat-card-label">Best Score</div><div id="perf-best" class="stat-card-value">0</div></div>
+                        <div class="stat-card glass-panel"><div class="stat-card-label">Avg Score</div><div id="perf-avg" class="stat-card-value">0</div></div>
+                        <div class="stat-card glass-panel"><div class="stat-card-label">Completion</div><div id="perf-rate" class="stat-card-value">0%</div></div>
+                        <div class="stat-card glass-panel"><div class="stat-card-label">Coins</div><div id="perf-coins" class="stat-card-value">0</div></div>
+                        <div class="stat-card glass-panel"><div class="stat-card-label">Best Rating</div><div id="perf-rating" class="stat-card-value">—</div></div>
+                    </div>
+
+                    <h2 class="dash-heading" style="margin-top:16px;">Recent Games</h2>
                     <div id="dash-history-list" class="history-list">
                         <div class="history-loading">Loading…</div>
                     </div>
@@ -362,6 +414,66 @@ function _build() {
                 <div class="guide-modal-actions">
                     <button id="dash-replay-tut-btn" class="primary-btn" type="button">Replay Interactive Tutorial</button>
                 </div>
+            </div>
+        </div>
+
+        <!-- Time Attack — Space Expedition Selection Screen -->
+        <div id="time-attack-modal" class="guide-modal hidden">
+            <div class="ta-modal-card glass-panel">
+                <div class="dash-heading-row" style="margin-bottom: 12px;">
+                    <div>
+                        <h2 class="dash-heading" style="margin-bottom: 2px;">TIME ATTACK – SPACE EXPEDITION</h2>
+                        <span class="missions-sub">Choose your spacecraft &amp; reach the destination planet before time runs out</span>
+                    </div>
+                    <button id="ta-modal-close" class="secondary-btn lb-refresh-btn" type="button">Back</button>
+                </div>
+                <div class="ta-mission-grid">
+                    <!-- FIRST CARD: 120 SECONDS MODERATE -->
+                    <div class="ta-mission-card ta-card-moderate glass-panel">
+                        <div class="ta-rocket-art">
+                            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                                <path d="M32 6C42 18 44 34 42 46H22C20 34 22 18 32 6Z" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2"/>
+                                <path d="M22 32L14 48L23 46Z" fill="#38bdf8"/>
+                                <path d="M42 32L50 48L41 46Z" fill="#38bdf8"/>
+                                <circle cx="32" cy="24" r="5" fill="#e0f2fe"/>
+                                <path d="M27 46L32 58L37 46Z" fill="#38bdf8" opacity="0.85"/>
+                            </svg>
+                        </div>
+                        <div class="ta-badge ta-badge-mod">MODERATE MODE</div>
+                        <h3 class="ta-card-title">SURVIVAL EXPEDITION</h3>
+                        <div class="ta-card-duration">120 SECONDS</div>
+                        <p class="ta-card-desc">Pilot the cyan Explorer MK-I toward Mars Orbit. Balanced energy drain, steady thruster control, and manageable hazard waves.</p>
+                        <button id="ta-play-120" class="primary-btn ta-play-btn" type="button">Play Mission</button>
+                    </div>
+
+                    <!-- SECOND CARD: 60 SECONDS HARD -->
+                    <div class="ta-mission-card ta-card-hard glass-panel">
+                        <div class="ta-rocket-art">
+                            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+                                <path d="M32 4L48 44L38 40L32 48L26 40L16 44L32 4Z" fill="#f43f5e" stroke="#fecdd3" stroke-width="2"/>
+                                <path d="M32 14L38 36H26L32 14Z" fill="#fb923c"/>
+                                <ellipse cx="32" cy="24" rx="3.5" ry="6" fill="#fef08a"/>
+                                <path d="M27 45L32 60L37 45Z" fill="#fb923c"/>
+                            </svg>
+                        </div>
+                        <div class="ta-badge ta-badge-hard">HARD MODE</div>
+                        <h3 class="ta-card-title">EXTREME EXPEDITION</h3>
+                        <div class="ta-card-duration">60 SECONDS</div>
+                        <p class="ta-card-desc">Command the red Interceptor X-9 to Kepler Core. Intense solar winds, dual flares, dense asteroid belts &amp; higher XP/Coin rewards.</p>
+                        <button id="ta-play-60" class="primary-btn ta-play-btn ta-play-hard" type="button">Play Mission</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Friend Public Profile Preview Modal -->
+        <div id="friend-profile-modal" class="guide-modal hidden">
+            <div class="guide-modal-card glass-panel friend-preview-card">
+                <div class="dash-heading-row" style="margin-bottom: 12px;">
+                    <h2 class="dash-heading" style="margin-bottom: 0;">Player Profile</h2>
+                    <button id="fp-modal-close" class="secondary-btn lb-refresh-btn" type="button">Close</button>
+                </div>
+                <div id="fp-modal-body" class="fp-modal-body"></div>
             </div>
         </div>
     `;
@@ -441,25 +553,80 @@ function _bindDashEvents() {
         });
     });
 
+    document.getElementById('copy-friend-id-btn')?.addEventListener('click', async () => {
+        const code = document.getElementById('dash-my-friend-code')?.textContent || '';
+        const btn = document.getElementById('copy-friend-id-btn');
+        try {
+            await navigator.clipboard?.writeText(code);
+            if (btn) {
+                btn.textContent = 'Copied!';
+                setTimeout(() => { btn.textContent = 'Copy ID'; }, 1600);
+            }
+        } catch (e) {}
+    });
+
     document.getElementById('add-friend-btn')?.addEventListener('click', async () => {
         const input = document.getElementById('friend-code-input');
         const msgEl = document.getElementById('friend-add-msg');
+        const prevEl = document.getElementById('friend-search-preview');
         if (!input || !_user) return;
         const raw = input.value.trim();
         if (!raw) return;
+        if (prevEl) { prevEl.innerHTML = ''; prevEl.classList.add('hidden'); }
         try {
-            if (msgEl) msgEl.textContent = 'Adding…';
-            const friend = await addFriendByCode(_user.uid, raw);
-            if (_cachedProfile) {
-                const list = Array.isArray(_cachedProfile.friends) ? _cachedProfile.friends : [];
-                if (!list.includes(friend.uid)) _cachedProfile.friends = [...list, friend.uid];
+            if (msgEl) { msgEl.style.color = '#94a3b8'; msgEl.textContent = 'Searching player…'; }
+            const target = await findPlayerByFriendId(raw);
+            if (msgEl) msgEl.textContent = '';
+            if (prevEl) {
+                prevEl.classList.remove('hidden');
+                prevEl.innerHTML = `
+                    <div class="fp-found-row">
+                        <div class="fp-found-info">
+                            <strong>${_escapeHtml(target.displayName || 'Space Traveller')}</strong>
+                            <span>${_escapeHtml(target.friendId || '')} · Lv.${target.currentLevel || 1}</span>
+                        </div>
+                        <button id="send-freq-btn" class="primary-btn claim-reward-btn" type="button">Send Request</button>
+                    </div>`;
+                document.getElementById('send-freq-btn')?.addEventListener('click', async (ev) => {
+                    const b = ev.currentTarget;
+                    b.disabled = true;
+                    b.textContent = 'Sending…';
+                    try {
+                        await sendFriendRequest({
+                            uid: _user.uid,
+                            displayName: _cachedProfile?.displayName || _user.displayName,
+                            photoURL: _cachedProfile?.photoURL || _user.photoURL,
+                            friendId: _cachedProfile?.friendId || generateFriendCode(_user.uid, _user.displayName)
+                        }, target);
+                        input.value = '';
+                        prevEl.classList.add('hidden');
+                        if (msgEl) { msgEl.style.color = '#34d399'; msgEl.textContent = 'Friend request sent successfully!'; }
+                        if (_lbMode === 'friends') _loadLeaderboard();
+                    } catch (err) {
+                        b.disabled = false;
+                        b.textContent = 'Send Request';
+                        if (msgEl) { msgEl.style.color = '#fb7185'; msgEl.textContent = err.message; }
+                    }
+                });
             }
-            input.value = '';
-            if (msgEl) msgEl.textContent = `Added ${friend.displayName}!`;
-            _loadLeaderboard();
         } catch (err) {
-            if (msgEl) msgEl.textContent = err.message;
+            if (msgEl) { msgEl.style.color = '#fb7185'; msgEl.textContent = err.message; }
         }
+    });
+
+    document.querySelectorAll('#friends-subtabs .fr-sub-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+            _friendsSubTab = btn.dataset.frTab || 'leaderboard';
+            document.querySelectorAll('#friends-subtabs .fr-sub-pill').forEach(b => b.classList.toggle('active', b === btn));
+            document.getElementById('friends-comp-filters')?.classList.toggle('hidden', _friendsSubTab !== 'leaderboard');
+            _loadLeaderboard();
+        });
+    });
+
+    document.getElementById('fr-mode-select')?.addEventListener('change', () => _loadLeaderboard());
+    document.getElementById('fr-world-select')?.addEventListener('change', () => _loadLeaderboard());
+    document.getElementById('fp-modal-close')?.addEventListener('click', () => {
+        document.getElementById('friend-profile-modal')?.classList.add('hidden');
     });
 
     document.getElementById('dash-guide-btn')?.addEventListener('click', () => {
@@ -468,6 +635,30 @@ function _bindDashEvents() {
 
     document.getElementById('dash-guide-close')?.addEventListener('click', () => {
         document.getElementById('dash-guide-modal')?.classList.add('hidden');
+    });
+
+    document.getElementById('ta-modal-close')?.addEventListener('click', () => {
+        document.getElementById('time-attack-modal')?.classList.add('hidden');
+    });
+
+    const onPerfFilterChange = () => _loadGameWiseStats();
+    document.getElementById('perf-mode-select')?.addEventListener('change', onPerfFilterChange);
+    document.getElementById('perf-world-select')?.addEventListener('change', onPerfFilterChange);
+
+    document.getElementById('ta-play-120')?.addEventListener('click', () => {
+        _selectedMode = 'time_attack_120';
+        saveLocalModeId('time_attack_120');
+        _renderModeSelector();
+        document.getElementById('time-attack-modal')?.classList.add('hidden');
+        if (_startGameCb) _startGameCb();
+    });
+
+    document.getElementById('ta-play-60')?.addEventListener('click', () => {
+        _selectedMode = 'time_attack_60';
+        saveLocalModeId('time_attack_60');
+        _renderModeSelector();
+        document.getElementById('time-attack-modal')?.classList.add('hidden');
+        if (_startGameCb) _startGameCb();
     });
 
     document.getElementById('dash-replay-tut-btn')?.addEventListener('click', () => {
@@ -640,12 +831,15 @@ async function _loadAndRender() {
         _renderArmory(profile);
         _renderAbilities(profile);
         _renderCommunityGoal();
+        _loadGameWiseStats();
 
         const myCodeEl = document.getElementById('dash-my-friend-code');
-        if (myCodeEl && _user) myCodeEl.textContent = generateFriendCode(_user.uid);
+        const myFriendId = profile.friendId || (_user ? generateFriendCode(_user.uid, profile.displayName || _user.displayName) : 'SS-XXXXXX');
+        if (myCodeEl) myCodeEl.textContent = myFriendId;
 
-        // Keep friend profile discoverable by Friend Code
+        // Keep public profile & friend profile discoverable by Friend ID
         if (_user) {
+            syncPublicProfile(_user.uid, { ...profile, friendId: myFriendId });
             syncFriendProfile(_user.uid, {
                 displayName: profile.displayName || _user.displayName,
                 bestScore: profile.bestScore || 0,
@@ -671,34 +865,72 @@ async function _loadAndRender() {
     }
 }
 
-// ── Render 3 Game Modes ──────────────────────────────────────────────────────
+// ── Render Command Deck Game Modes (Time Attack grouped into 1 card) ──────────
 function _renderModeSelector() {
     const grid = document.getElementById('dash-mode-grid');
     if (!grid) return;
     grid.innerHTML = '';
 
-    GAME_MODES.forEach(mode => {
-        const selected = _selectedMode === mode.id;
+    const entries = [
+        {
+            id: 'classic',
+            name: 'Classic Survival',
+            badge: 'CLASSIC',
+            desc: 'Endless survival across 5 escalating stages.',
+            isExpedition: false
+        },
+        {
+            id: 'time_attack_group',
+            name: 'TIME ATTACK – SPACE EXPEDITION',
+            badge: '60S / 120S MISSION',
+            desc: 'Launch into deep space & reach your destination planet!',
+            isExpedition: true
+        },
+        {
+            id: 'challenge',
+            name: 'Challenge Mode',
+            badge: 'NO SHIELD',
+            desc: 'Fast hazards, faster energy drain, NO shields. 1.6x score!',
+            isExpedition: false
+        },
+        {
+            id: 'daily_seed',
+            name: 'Daily Seed',
+            badge: 'TODAY SEED',
+            desc: 'Deterministic daily pattern — same hazards for every player!',
+            isExpedition: false
+        }
+    ];
+
+    entries.forEach(entry => {
+        const selected = entry.isExpedition
+            ? (_selectedMode === 'time_attack_60' || _selectedMode === 'time_attack_120')
+            : (_selectedMode === entry.id);
+
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = `world-card glass-panel${selected ? ' selected' : ''}`;
-        card.title = mode.desc;
+        card.className = `world-card glass-panel${selected ? ' selected' : ''}${entry.isExpedition ? ' expedition-mode-card' : ''}`;
+        card.title = entry.desc;
 
         const top = document.createElement('div');
         top.className = 'world-card-top';
-        top.textContent = mode.name;
+        top.textContent = entry.name;
 
         const sub = document.createElement('div');
         sub.className = 'world-card-sub';
-        sub.textContent = selected ? `✓ ${mode.badge}` : mode.badge;
+        sub.textContent = selected ? `✓ ${entry.badge}` : entry.badge;
 
         card.appendChild(top);
         card.appendChild(sub);
 
         card.addEventListener('click', () => {
-            _selectedMode = mode.id;
-            saveLocalModeId(mode.id);
-            _renderModeSelector();
+            if (entry.isExpedition) {
+                document.getElementById('time-attack-modal')?.classList.remove('hidden');
+            } else {
+                _selectedMode = entry.id;
+                saveLocalModeId(entry.id);
+                _renderModeSelector();
+            }
         });
 
         grid.appendChild(card);
@@ -776,12 +1008,15 @@ function _renderWorldSelector(profile) {
         _renderArmory(profile);
         _renderAbilities(profile);
         _renderCommunityGoal();
+        _loadGameWiseStats();
 
         const myCodeEl = document.getElementById('dash-my-friend-code');
-        if (myCodeEl && _user) myCodeEl.textContent = generateFriendCode(_user.uid);
+        const myFriendId = profile.friendId || (_user ? generateFriendCode(_user.uid, profile.displayName || _user.displayName) : 'SS-XXXXXX');
+        if (myCodeEl) myCodeEl.textContent = myFriendId;
 
-        // Keep friend profile discoverable by Friend Code
+        // Keep public profile & friend profile discoverable by Friend ID
         if (_user) {
+            syncPublicProfile(_user.uid, { ...profile, friendId: myFriendId });
             syncFriendProfile(_user.uid, {
                 displayName: profile.displayName || _user.displayName,
                 bestScore: profile.bestScore || 0,
@@ -942,6 +1177,173 @@ function _renderArmory(profile) {
     });
 }
 
+function _escapeHtml(str) {
+    return String(str || '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+
+function _openFriendProfileModal(profile) {
+    const modal = document.getElementById('friend-profile-modal');
+    const body = document.getElementById('fp-modal-body');
+    if (!modal || !body || !profile) return;
+
+    const achCount = Array.isArray(profile.achievements) ? profile.achievements.length : 0;
+    const favWorld = WORLDS.find(w => w.id === profile.favouriteWorld)?.name || 'Earth Orbit';
+    body.innerHTML = `
+        <div class="fp-hero">
+            <img class="fp-avatar" src="${_escapeHtml(profile.photoURL || '')}" alt="Avatar" onerror="this.style.visibility='hidden'">
+            <div>
+                <div class="fp-name">${_escapeHtml(profile.displayName || 'Space Traveller')}</div>
+                <div class="fp-id">${_escapeHtml(profile.friendId || 'SS-PLAYER')} · Lv.${profile.currentLevel || 1}</div>
+            </div>
+        </div>
+        <div class="fp-stats-grid">
+            <div class="stat-card glass-panel"><div class="stat-card-label">Total XP</div><div class="stat-card-value">${(profile.totalXP || 0).toLocaleString()}</div></div>
+            <div class="stat-card glass-panel"><div class="stat-card-label">Games Played</div><div class="stat-card-value">${(profile.totalGames || 0).toLocaleString()}</div></div>
+            <div class="stat-card glass-panel"><div class="stat-card-label">Completed</div><div class="stat-card-value">${(profile.totalCompletions || 0).toLocaleString()}</div></div>
+            <div class="stat-card glass-panel"><div class="stat-card-label">Favourite World</div><div class="stat-card-value" style="font-size:0.85rem">${_escapeHtml(favWorld)}</div></div>
+            <div class="stat-card glass-panel"><div class="stat-card-label">Best Classic</div><div class="stat-card-value">${(profile.bestClassicScore || 0).toLocaleString()}</div></div>
+            <div class="stat-card glass-panel"><div class="stat-card-label">Best Time Attack</div><div class="stat-card-value">${(profile.bestTimeAttackScore || 0).toLocaleString()}</div></div>
+            <div class="stat-card glass-panel"><div class="stat-card-label">Achievements</div><div class="stat-card-value">${achCount} / 12</div></div>
+        </div>
+    `;
+    modal.classList.remove('hidden');
+}
+
+async function _renderFriendsPanel(list, heading) {
+    if (!_user) return;
+    list.innerHTML = '<div class="history-loading">Loading friends data…</div>';
+
+    if (_friendsSubTab === 'leaderboard') {
+        const modeId = document.getElementById('fr-mode-select')?.value || 'classic';
+        const worldId = document.getElementById('fr-world-select')?.value || 'earth';
+        const cfg = resolveGameConfig(worldId, modeId);
+        if (heading) heading.textContent = `Friends Leaderboard — ${cfg.gameId}`;
+
+        const rows = await fetchComparableFriendsLeaderboard(_user.uid, cfg.gameId);
+        list.innerHTML = '';
+        if (!rows.length) {
+            list.innerHTML = `
+                <div class="history-empty">
+                    <p>No friends or comparable scores for <strong>${_escapeHtml(cfg.gameId)}</strong> yet.</p>
+                    <p class="empty-sub">Play a run or add friends using their Friend ID!</p>
+                </div>`;
+            return;
+        }
+        const medals = ['🥇', '🥈', '🥉'];
+        rows.forEach((entry, idx) => {
+            const row = document.createElement('div');
+            row.className = `lb-row glass-panel${entry.isSelf ? ' lb-self' : ''}`;
+            row.innerHTML = `
+                <div class="lb-rank">${idx < 3 ? medals[idx] : `#${idx + 1}`}</div>
+                <div class="lb-name">
+                    <span class="lb-name-text">${_escapeHtml(entry.displayName)}</span>
+                    ${entry.isSelf ? '<span class="lb-you-badge">YOU</span>' : ''}
+                </div>
+                <div class="lb-stage">${entry.xpEarned} XP · ${entry.performanceRating}</div>
+                <div class="lb-score">${entry.score.toLocaleString()}</div>
+            `;
+            list.appendChild(row);
+        });
+        return;
+    }
+
+    if (_friendsSubTab === 'friends') {
+        if (heading) heading.textContent = 'My Friends';
+        const friends = await fetchMyFriends(_user.uid);
+        list.innerHTML = '';
+        if (!friends.length) {
+            list.innerHTML = '<div class="history-empty"><p>No friends connected yet. Search by Friend ID above!</p></div>';
+            return;
+        }
+        friends.forEach(f => {
+            const card = document.createElement('div');
+            card.className = 'lb-row glass-panel friend-item-row';
+            card.innerHTML = `
+                <img class="fr-mini-avatar" src="${_escapeHtml(f.photoURL || '')}" alt="" onerror="this.style.display='none'">
+                <div class="lb-name" style="cursor:pointer;">
+                    <span class="lb-name-text">${_escapeHtml(f.displayName || 'Space Traveller')}</span>
+                    <span class="lb-stage" style="margin-left:6px;">${_escapeHtml(f.friendId || '')} · Lv.${f.currentLevel || 1}</span>
+                </div>
+                <button class="secondary-btn lb-refresh-btn fr-view-btn" type="button">Profile</button>
+                <button class="secondary-btn lb-refresh-btn fr-remove-btn" type="button">Remove</button>
+            `;
+            card.querySelector('.fr-view-btn')?.addEventListener('click', () => _openFriendProfileModal(f));
+            card.querySelector('.fr-remove-btn')?.addEventListener('click', async (ev) => {
+                ev.currentTarget.disabled = true;
+                await removeFriend(_user.uid, f.uid);
+                _loadLeaderboard();
+            });
+            list.appendChild(card);
+        });
+        return;
+    }
+
+    const { received, sent } = await fetchFriendRequests(_user.uid);
+    list.innerHTML = '';
+
+    if (_friendsSubTab === 'received') {
+        if (heading) heading.textContent = `Received Requests (${received.length})`;
+        if (!received.length) {
+            list.innerHTML = '<div class="history-empty"><p>No pending friend requests.</p></div>';
+            return;
+        }
+        received.forEach(req => {
+            const row = document.createElement('div');
+            row.className = 'lb-row glass-panel';
+            row.innerHTML = `
+                <div class="lb-name">
+                    <span class="lb-name-text">${_escapeHtml(req.senderName)}</span>
+                    <span class="lb-stage" style="margin-left:6px;">${_escapeHtml(req.senderFriendId || '')}</span>
+                </div>
+                <button class="primary-btn claim-reward-btn fr-acc-btn" type="button">Accept</button>
+                <button class="secondary-btn lb-refresh-btn fr-dec-btn" type="button">Decline</button>
+            `;
+            row.querySelector('.fr-acc-btn')?.addEventListener('click', async (ev) => {
+                ev.currentTarget.disabled = true;
+                await acceptFriendRequest(req);
+                const msgEl = document.getElementById('friend-add-msg');
+                if (msgEl) { msgEl.style.color = '#34d399'; msgEl.textContent = `You are now connected with ${req.senderName}!`; }
+                _loadLeaderboard();
+            });
+            row.querySelector('.fr-dec-btn')?.addEventListener('click', async (ev) => {
+                ev.currentTarget.disabled = true;
+                await declineFriendRequest(req.requestId);
+                _loadLeaderboard();
+            });
+            list.appendChild(row);
+        });
+        return;
+    }
+
+    if (_friendsSubTab === 'sent') {
+        if (heading) heading.textContent = `Sent Requests (${sent.length})`;
+        if (!sent.length) {
+            list.innerHTML = '<div class="history-empty"><p>No sent friend requests.</p></div>';
+            return;
+        }
+        sent.forEach(req => {
+            const row = document.createElement('div');
+            row.className = 'lb-row glass-panel';
+            const statusText = req.status.charAt(0).toUpperCase() + req.status.slice(1);
+            row.innerHTML = `
+                <div class="lb-name">
+                    <span class="lb-name-text">${_escapeHtml(req.receiverName)}</span>
+                    <span class="lb-stage" style="margin-left:6px;">${statusText}</span>
+                </div>
+                ${req.status === 'pending' ? '<button class="secondary-btn lb-refresh-btn fr-cancel-btn" type="button">Cancel</button>' : ''}
+            `;
+            row.querySelector('.fr-cancel-btn')?.addEventListener('click', async (ev) => {
+                ev.currentTarget.disabled = true;
+                await cancelFriendRequest(req.requestId);
+                _loadLeaderboard();
+            });
+            list.appendChild(row);
+        });
+    }
+}
+
 // ── Load Top 20 Leaderboard (Per Mode / Daily Seed / Friends) ─────────────────
 async function _loadLeaderboard() {
     const list = document.getElementById('dash-leaderboard-list');
@@ -962,10 +1364,12 @@ async function _loadLeaderboard() {
     list.innerHTML = '<div class="history-loading">Loading leaderboard…</div>';
 
     try {
-        let entries = [];
         if (_lbMode === 'friends') {
-            entries = await fetchFriendsLeaderboard(_user?.uid, _cachedProfile?.friends || []);
-        } else if (_lbMode === 'daily_seed') {
+            await _renderFriendsPanel(list, heading);
+            return;
+        }
+        let entries = [];
+        if (_lbMode === 'daily_seed') {
             entries = await fetchDailySeedLeaderboard(getTodaySeedKey(), 20);
         } else {
             entries = await fetchLeaderboard(20, _lbMode);
@@ -1091,6 +1495,35 @@ function _localDateKey(d = new Date()) {
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
+}
+
+async function _loadGameWiseStats() {
+    if (!_user) return;
+    const modeSel = document.getElementById('perf-mode-select');
+    const worldSel = document.getElementById('perf-world-select');
+    const modeId = modeSel?.value || 'classic';
+    const worldId = worldSel?.value || 'earth';
+    const cfg = resolveGameConfig(worldId, modeId);
+
+    try {
+        const gs = await fetchGameStats(_user.uid, cfg.gameId);
+        const attempts = gs?.totalAttempts || 0;
+        const completions = gs?.totalCompletions || 0;
+        const best = gs?.bestScore || 0;
+        const avg = attempts > 0 ? Math.round((gs?.totalScore || 0) / attempts) : 0;
+        const rate = attempts > 0 ? `${Math.round((completions / attempts) * 100)}%` : '0%';
+        const coins = gs?.totalCoinsCollected || 0;
+        const rating = gs?.bestPerformanceRating || '—';
+
+        _set('perf-attempts', attempts.toLocaleString());
+        _set('perf-best', best.toLocaleString());
+        _set('perf-avg', avg.toLocaleString());
+        _set('perf-rate', rate);
+        _set('perf-coins', coins.toLocaleString());
+        _set('perf-rating', rating);
+    } catch (err) {
+        console.warn('[Dashboard] Game-wise stats load failed:', err.message);
+    }
 }
 
 async function _renderCommunityGoal() {

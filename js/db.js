@@ -10,6 +10,7 @@ import {
     getDoc,
     setDoc,
     updateDoc,
+    deleteDoc,
     addDoc,
     collection,
     serverTimestamp,
@@ -29,7 +30,9 @@ import { createFreshDailyMissions, evaluateDailyMissions, evaluateWeeklyMissions
 import { calculateRunXp, getLevelFromXp } from './progression.js';
 import { evaluateAchievements } from './achievements.js';
 import { normalizeDailyRewardState } from './rewards.js';
-import { generateFriendCode, normalizeFriendCode } from './social.js';
+import { generateFriendCode, normalizeFriendCode, getFriendRequestId, getFriendshipId } from './social.js';
+import { resolveGameConfig, CURRENT_RULESET_VERSION } from './gameRegistry.js';
+import { validateAndNormalizeRunResult } from './scoring.js';
 
 // ── Date helpers (local YYYY-MM-DD) ───────────────────────────────────────────
 function _formatLocalDate(date) {
@@ -50,6 +53,8 @@ function _getTodayAndYesterday() {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const userRef        = uid => doc(db, 'users', uid);
 const runsRef        = uid => collection(db, 'users', uid, 'gameRuns');
+const gameStatsRef   = (uid, gameId) => doc(db, 'users', uid, 'gameStats', gameId);
+const gameStatsCol   = uid => collection(db, 'users', uid, 'gameStats');
 const _lbCollectionName = (modeKey = 'classic') => {
     if (modeKey === 'time_attack' || modeKey === 'time_attack_60' || modeKey === 'time_attack_120') {
         return 'leaderboard_time_attack';
@@ -63,6 +68,12 @@ const leaderboardRef = (uid, modeKey = 'classic') => doc(db, _lbCollectionName(m
 const leaderboardCol = (modeKey = 'classic') => collection(db, _lbCollectionName(modeKey));
 const friendProfileRef = uid => doc(db, 'friendProfiles', uid);
 const friendProfilesCol = () => collection(db, 'friendProfiles');
+const publicProfileRef = uid => doc(db, 'publicProfiles', uid);
+const publicProfilesCol = () => collection(db, 'publicProfiles');
+const friendRequestRef = requestId => doc(db, 'friendRequests', requestId);
+const friendRequestsCol = () => collection(db, 'friendRequests');
+const friendshipRef = friendshipId => doc(db, 'friendships', friendshipId);
+const friendshipsCol = () => collection(db, 'friendships');
 const dailySeedRef = (seedKey, uid) => doc(db, 'leaderboard_daily_seed', `${seedKey}_${uid}`);
 const dailySeedCol = () => collection(db, 'leaderboard_daily_seed');
 const communityRef = () => doc(db, 'community', 'cosmic_surge_s1');
@@ -77,12 +88,14 @@ export async function createOrUpdateUser(firebaseUser) {
     const snap = await getDoc(ref);
 
     if (!snap.exists()) {
-        // First time — seed empty profile
+        // First time — seed empty profile with permanent unique Friend ID
+        const friendId = generateFriendCode(firebaseUser.uid, firebaseUser.displayName);
         await setDoc(ref, {
             uid:               firebaseUser.uid,
             displayName:       firebaseUser.displayName || 'Space Traveller',
             email:             firebaseUser.email || '',
             photoURL:          firebaseUser.photoURL || '',
+            friendId,
             createdAt:         serverTimestamp(),
             lastLoginAt:       serverTimestamp(),
             bestScore:         0,
@@ -104,14 +117,18 @@ export async function createOrUpdateUser(firebaseUser) {
             dailyMissions:     createFreshDailyMissions(_formatLocalDate(new Date()))
         });
     } else {
-        // Subsequent logins — preserve saved custom displayName in Firestore
+        // Subsequent logins — preserve saved custom displayName & assign permanent friendId if missing
         const existing = snap.data();
-        await updateDoc(ref, {
+        const updates = {
             displayName: existing.displayName || firebaseUser.displayName || 'Space Traveller',
             email:       firebaseUser.email       || existing.email,
             photoURL:    firebaseUser.photoURL    || existing.photoURL,
             lastLoginAt: serverTimestamp()
-        });
+        };
+        if (!existing.friendId) {
+            updates.friendId = generateFriendCode(firebaseUser.uid, existing.displayName || firebaseUser.displayName);
+        }
+        await updateDoc(ref, updates);
     }
 }
 
@@ -212,6 +229,7 @@ export async function fetchLeaderboard(topN = 20, modeKey = 'classic') {
  */
 export async function saveGameRun(uid, runData) {
     const {
+        runId: providedRunId   = null,
         score                  = 0,
         coinsCollected         = 0,
         gemsCollected          = 0,
@@ -229,33 +247,60 @@ export async function saveGameRun(uid, runData) {
         bossesDefeated         = 0,
         collectedArtifactId    = null,
         worldCompleted         = false,
-        recordsToLeaderboard   = true
+        recordsToLeaderboard   = true,
+        energyRemaining        = 0,
+        startedAtMs            = null
     } = runData;
 
-    const roundedScore     = Math.floor(score);
-    const roundedTime      = Math.round(survivalTime);
-    const roundedCoins     = Math.floor(coinsCollected);
-    const roundedGems      = Math.floor(gemsCollected);
-    const roundedGemDelta  = Math.trunc(netGemsDelta);
-    const roundedCombo     = Math.max(0, Math.floor(maxCombo));
-    const roundedNearMiss  = Math.max(0, Math.floor(nearMissCount));
-    const roundedBosses    = Math.max(0, Math.floor(bossesDefeated));
+    const regCfg = resolveGameConfig(worldId, mode);
+    const validated = validateAndNormalizeRunResult(regCfg, {
+        score,
+        coinsCollected,
+        gemsCollected,
+        netGemsDelta,
+        energyRemaining,
+        survivalTime,
+        gameStatus,
+        nearMissCount,
+        maxCombo,
+        bossesDefeated
+    });
 
-    // Pre-generate run doc ref so creation happens atomically INSIDE the transaction
-    const runDocRef = doc(runsRef(uid));
+    const roundedScore     = validated.score;
+    const roundedTime      = validated.durationPlayed;
+    const roundedCoins     = validated.coinsCollected;
+    const roundedGems      = validated.gemsCollected;
+    const roundedGemDelta  = validated.netGemsDelta;
+    const roundedCombo     = validated.maxCombo;
+    const roundedNearMiss  = validated.nearMissCount;
+    const roundedBosses    = validated.bossesDefeated;
+    const xpEarned         = validated.xpEarned;
+
+    // Pre-generate or reuse unique runId so creation is atomic & idempotent INSIDE the transaction
+    const runDocRef = providedRunId ? doc(runsRef(uid), providedRunId) : doc(runsRef(uid));
     const runId = runDocRef.id;
+    const gsRef = gameStatsRef(uid, regCfg.gameId);
+
     let isNewBest = false;
+    let alreadySaved = false;
     let bonusCoinsEarned = 0;
     let nextMissionsState = null;
-    let xpEarned = 0;
     let leveledUp = false;
     let newLevel = 1;
     let newlyUnlockedAchievements = [];
 
-    // Atomically write gameRuns/{runId} AND update summary statistics
+    // Atomically write gameRuns/{runId}, gameStats/{gameId}, AND update summary statistics
     let leaderProfile = null;
     await runTransaction(db, async tx => {
-        const txSnap = await tx.get(userRef(uid));
+        const [existingRunSnap, txSnap, gsSnap] = await Promise.all([
+            tx.get(runDocRef),
+            tx.get(userRef(uid)),
+            tx.get(gsRef)
+        ]);
+        if (existingRunSnap.exists()) {
+            alreadySaved = true;
+            return;
+        }
         if (!txSnap.exists()) return;
 
         const data = txSnap.data();
@@ -295,13 +340,6 @@ export async function saveGameRun(uid, runData) {
 
         // ── XP & Level ──
         const prevLevel = getLevelFromXp(data.xp || 0).level;
-        xpEarned = Math.round(calculateRunXp({
-            score: roundedScore,
-            survivalTime: roundedTime,
-            coinsCollected: roundedCoins,
-            nearMissCount: roundedNearMiss,
-            bossesDefeated: roundedBosses
-        }) * SEASONAL_EVENT.xpMult);
         const nextXp = (data.xp || 0) + xpEarned;
         newLevel = getLevelFromXp(nextXp).level;
         leveledUp = newLevel > prevLevel;
@@ -342,9 +380,11 @@ export async function saveGameRun(uid, runData) {
         const nextCompletedWorlds = new Set(Array.isArray(data.completedWorlds) ? data.completedWorlds : []);
         if (worldCompleted) nextCompletedWorlds.add(worldId);
 
+        const isCompleted = validated.completionStatus === 'completed';
         const updates = {
             previousScore:        roundedScore,
             totalGames:           (data.totalGames     || 0) + 1,
+            totalCompletions:     (data.totalCompletions || 0) + (isCompleted ? 1 : 0),
             totalCoins:           nextTotalCoins,
             totalGems:            nextTotalGems,
             totalSurvivalTime:    (data.totalSurvivalTime || 0) + roundedTime,
@@ -396,20 +436,64 @@ export async function saveGameRun(uid, runData) {
         }
 
         tx.set(runDocRef, {
+            runId,
+            userId:              uid,
+            gameId:              regCfg.gameId,
+            worldId:             regCfg.worldId,
+            gameMode:            regCfg.gameMode,
+            difficulty:          regCfg.difficulty,
             score:               roundedScore,
             coinsCollected:      roundedCoins,
             gemsCollected:       roundedGems,
+            xpEarned,
+            energyRemaining:     validated.energyRemaining,
+            durationPlayed:      roundedTime,
+            completionStatus:    validated.completionStatus,
+            performanceRating:   validated.performanceRating,
+            rulesetVersion:      regCfg.rulesetVersion || CURRENT_RULESET_VERSION,
+            startedAt:           startedAtMs ? new Date(startedAtMs) : serverTimestamp(),
+            completedAt:         serverTimestamp(),
+            createdAt:           serverTimestamp(),
             highestStageReached,
             highestStageName,
             survivalTime:        roundedTime,
             stageWiseCoinAnalytics,
-            gameStatus,
+            gameStatus:          validated.completionStatus,
             mode,
             maxCombo:            roundedCombo,
             nearMissCount:       roundedNearMiss,
             bossesDefeated:      roundedBosses,
             playedAt:            serverTimestamp()
         });
+
+        // Update game-wise statistics: users/{uid}/gameStats/{gameId}
+        const prevGs = gsSnap.exists() ? gsSnap.data() : {};
+        const rankOrder = { C: 1, B: 2, A: 3, S: 4 };
+        const prevBestRating = prevGs.bestPerformanceRating || 'C';
+        const nextBestRating = (rankOrder[validated.performanceRating] || 1) >= (rankOrder[prevBestRating] || 1)
+            ? validated.performanceRating
+            : prevBestRating;
+        const prevBestTime = prevGs.bestCompletionTime || 0;
+        const nextBestTime = isCompleted
+            ? (prevBestTime === 0 ? roundedTime : Math.min(prevBestTime, roundedTime))
+            : prevBestTime;
+
+        tx.set(gsRef, {
+            gameId:                regCfg.gameId,
+            worldId:               regCfg.worldId,
+            gameMode:              regCfg.gameMode,
+            difficulty:            regCfg.difficulty,
+            totalAttempts:         (prevGs.totalAttempts || 0) + 1,
+            totalCompletions:      (prevGs.totalCompletions || 0) + (isCompleted ? 1 : 0),
+            totalFailures:         (prevGs.totalFailures || 0) + (isCompleted ? 0 : 1),
+            bestScore:             Math.max(prevGs.bestScore || 0, roundedScore),
+            totalScore:            (prevGs.totalScore || 0) + roundedScore,
+            highestXP:             Math.max(prevGs.highestXP || 0, xpEarned),
+            totalCoinsCollected:   (prevGs.totalCoinsCollected || 0) + roundedCoins,
+            bestCompletionTime:    nextBestTime,
+            bestPerformanceRating: nextBestRating,
+            lastPlayedAt:          serverTimestamp()
+        }, { merge: true });
 
         tx.update(userRef(uid), updates);
 
@@ -455,11 +539,29 @@ export async function saveGameRun(uid, runData) {
         });
     }
 
+    // Also sync publicProfiles/{uid} with latest gameScores[gameId] for comparable Friends Leaderboard
+    try {
+        const latestProfileSnap = await getDoc(userRef(uid));
+        if (latestProfileSnap.exists()) {
+            await syncPublicProfile(uid, latestProfileSnap.data(), {
+                gameId: regCfg.gameId,
+                score: roundedScore,
+                xpEarned,
+                performanceRating: validated.performanceRating
+            });
+        }
+    } catch (e) {
+        console.warn('[DB] publicProfiles post-run sync skipped:', e.message);
+    }
+
     // Contribute bounded coins to Global Community Challenge (non-fatal)
     await contributeToCommunityGoal(roundedCoins);
 
     return {
         runId,
+        alreadySaved,
+        gameId: regCfg.gameId,
+        performanceRating: validated.performanceRating,
         isNewBest,
         bonusCoinsEarned,
         nextMissionsState,
@@ -468,6 +570,27 @@ export async function saveGameRun(uid, runData) {
         newLevel,
         newlyUnlockedAchievements
     };
+}
+
+// ── Fetch Game-Wise Stats (users/{uid}/gameStats) ─────────────────────────────
+export async function fetchGameStats(uid, gameId = null) {
+    if (gameId) {
+        const snap = await getDoc(gameStatsRef(uid, gameId));
+        return snap.exists() ? snap.data() : null;
+    }
+    const snap = await getDocs(gameStatsCol(uid));
+    return snap.docs.map(d => d.data());
+}
+
+export async function fetchFilteredGameRuns(uid, gameId, maxRows = 12) {
+    const q = query(
+        runsRef(uid),
+        where('gameId', '==', gameId),
+        orderBy('playedAt', 'desc'),
+        limit(maxRows)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map(d => ({ id: d.id, ...d.data() }));
 }
 
 // ── Claim 7-Day Daily Reward (idempotent per local YYYY-MM-DD) ────────────────
@@ -538,7 +661,205 @@ export async function equipAbility(uid, abilityId) {
     await updateDoc(userRef(uid), { selectedAbility: abilityId });
 }
 
-// ── Phase 3: Friends, Daily Seed & Community Challenge ────────────────────────
+// ── Phase 3 & Friends System: Public Profiles, Requests, Friendships ────────
+export async function syncPublicProfile(uid, profile = {}, latestGameScore = null) {
+    try {
+        const friendId = profile.friendId || generateFriendCode(uid, profile.displayName);
+        const pubRef = publicProfileRef(uid);
+        const existingSnap = await getDoc(pubRef);
+        const existing = existingSnap.exists() ? existingSnap.data() : {};
+        const prevScores = (existing.gameScores && typeof existing.gameScores === 'object') ? { ...existing.gameScores } : {};
+
+        if (latestGameScore?.gameId) {
+            const cur = prevScores[latestGameScore.gameId];
+            if (!cur || latestGameScore.score >= (cur.score || 0)) {
+                prevScores[latestGameScore.gameId] = {
+                    score: latestGameScore.score,
+                    xpEarned: latestGameScore.xpEarned || 0,
+                    performanceRating: latestGameScore.performanceRating || 'C',
+                    updatedAt: Date.now()
+                };
+            }
+        }
+
+        await setDoc(pubRef, {
+            uid,
+            displayName: (profile.displayName || 'Space Traveller').slice(0, 32),
+            photoURL: profile.photoURL || '',
+            friendId,
+            currentLevel: Math.max(1, Math.floor(profile.level || getLevelFromXp(profile.xp || 0).level || 1)),
+            totalXP: Math.max(0, Math.floor(profile.xp || 0)),
+            totalGames: Math.max(0, Math.floor(profile.totalGames || 0)),
+            totalCompletions: Math.max(0, Math.floor(profile.totalCompletions || 0)),
+            favouriteWorld: profile.selectedWorld || 'earth',
+            bestClassicScore: Math.max(0, Math.floor(profile.bestScore || 0)),
+            bestTimeAttackScore: Math.max(0, Math.floor(profile.bestTimeAttackScore || 0)),
+            achievements: Array.isArray(profile.unlockedAchievements) ? profile.unlockedAchievements : [],
+            gameScores: prevScores,
+            lastActiveAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+        }, { merge: true });
+    } catch (err) {
+        console.warn('[DB] syncPublicProfile failed (non-fatal):', err.message);
+    }
+}
+
+export async function findPlayerByFriendId(rawFriendId) {
+    const code = normalizeFriendCode(rawFriendId);
+    if (!code || code.length < 5) {
+        throw new Error('Invalid Friend ID. Example: SS-ANJALI82');
+    }
+
+    const q = query(publicProfilesCol(), where('friendId', '==', code), limit(1));
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+        return snap.docs[0].data();
+    }
+
+    // Legacy fallback in case target hasn't opened dashboard since update
+    const qLegacy = query(friendProfilesCol(), where('friendCode', '==', code), limit(1));
+    const legacySnap = await getDocs(qLegacy);
+    if (!legacySnap.empty) {
+        const d = legacySnap.docs[0].data();
+        return {
+            uid: d.uid,
+            displayName: d.displayName,
+            photoURL: '',
+            friendId: d.friendCode,
+            currentLevel: d.level || 1,
+            bestClassicScore: d.bestScore || 0
+        };
+    }
+
+    throw new Error('No player found with this Friend ID.');
+}
+
+export async function sendFriendRequest(senderProfile, receiverPublic) {
+    const senderUid = senderProfile.uid;
+    const receiverUid = receiverPublic.uid;
+    if (!senderUid || !receiverUid) throw new Error('Invalid player account.');
+    if (senderUid === receiverUid) throw new Error('You cannot send a friend request to yourself.');
+
+    // Check if already friends
+    const fId = getFriendshipId(senderUid, receiverUid);
+    const fSnap = await getDoc(friendshipRef(fId));
+    if (fSnap.exists()) {
+        throw new Error('You are already friends with this player.');
+    }
+
+    // Check if request already sent
+    const reqId = getFriendRequestId(senderUid, receiverUid);
+    const reqSnap = await getDoc(friendRequestRef(reqId));
+    if (reqSnap.exists() && reqSnap.data().status === 'pending') {
+        throw new Error('Request already pending.');
+    }
+
+    // Check if reverse request was already received from them
+    const revId = getFriendRequestId(receiverUid, senderUid);
+    const revSnap = await getDoc(friendRequestRef(revId));
+    if (revSnap.exists() && revSnap.data().status === 'pending') {
+        throw new Error('This player already sent you a request! Check Received Requests.');
+    }
+
+    await setDoc(friendRequestRef(reqId), {
+        requestId: reqId,
+        senderUid,
+        receiverUid,
+        senderName: (senderProfile.displayName || 'Space Traveller').slice(0, 32),
+        senderPhoto: senderProfile.photoURL || '',
+        senderFriendId: senderProfile.friendId || generateFriendCode(senderUid, senderProfile.displayName),
+        receiverName: (receiverPublic.displayName || 'Space Traveller').slice(0, 32),
+        receiverPhoto: receiverPublic.photoURL || '',
+        receiverFriendId: receiverPublic.friendId || '',
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+    });
+}
+
+export async function fetchFriendRequests(uid) {
+    const [recvSnap, sentSnap] = await Promise.all([
+        getDocs(query(friendRequestsCol(), where('receiverUid', '==', uid))),
+        getDocs(query(friendRequestsCol(), where('senderUid', '==', uid)))
+    ]);
+    const received = recvSnap.docs.map(d => d.data()).filter(r => r.status === 'pending');
+    const sent = sentSnap.docs.map(d => d.data());
+    return { received, sent };
+}
+
+export async function acceptFriendRequest(req) {
+    const friendshipId = getFriendshipId(req.senderUid, req.receiverUid);
+    const [userA, userB] = [String(req.senderUid), String(req.receiverUid)].sort();
+
+    await updateDoc(friendRequestRef(req.requestId), {
+        status: 'accepted',
+        updatedAt: serverTimestamp()
+    });
+
+    await setDoc(friendshipRef(friendshipId), {
+        friendshipId,
+        userA,
+        userB,
+        users: [userA, userB],
+        requestId: req.requestId,
+        status: 'accepted',
+        createdAt: serverTimestamp()
+    });
+}
+
+export async function declineFriendRequest(requestId) {
+    await updateDoc(friendRequestRef(requestId), {
+        status: 'declined',
+        updatedAt: serverTimestamp()
+    });
+}
+
+export async function cancelFriendRequest(requestId) {
+    await deleteDoc(friendRequestRef(requestId));
+}
+
+export async function fetchMyFriends(uid) {
+    const snap = await getDocs(query(friendshipsCol(), where('users', 'array-contains', uid)));
+    const friendUids = snap.docs
+        .map(d => d.data())
+        .filter(f => f.status === 'accepted')
+        .map(f => (f.userA === uid ? f.userB : f.userA));
+
+    if (!friendUids.length) return [];
+    const profileDocs = await Promise.all(friendUids.map(id => getDoc(publicProfileRef(id))));
+    return profileDocs.filter(d => d.exists()).map(d => d.data());
+}
+
+export async function removeFriend(uid, partnerUid) {
+    const fId = getFriendshipId(uid, partnerUid);
+    await deleteDoc(friendshipRef(fId));
+}
+
+export async function fetchComparableFriendsLeaderboard(uid, gameId) {
+    const friends = await fetchMyFriends(uid);
+    const selfSnap = await getDoc(publicProfileRef(uid));
+    const allProfiles = [...friends];
+    if (selfSnap.exists()) allProfiles.push(selfSnap.data());
+
+    const rows = [];
+    for (const p of allProfiles) {
+        const rec = p.gameScores?.[gameId];
+        if (!rec) continue;
+        rows.push({
+            uid: p.uid,
+            displayName: p.displayName || 'Space Traveller',
+            photoURL: p.photoURL || '',
+            friendId: p.friendId || '',
+            score: rec.score || 0,
+            xpEarned: rec.xpEarned || 0,
+            performanceRating: rec.performanceRating || 'C',
+            isSelf: p.uid === uid
+        });
+    }
+    rows.sort((a, b) => b.score - a.score);
+    return rows;
+}
+
 export async function syncFriendProfile(uid, { displayName, bestScore, highestStage, level }) {
     try {
         const friendCode = generateFriendCode(uid);
