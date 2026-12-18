@@ -17,7 +17,7 @@ let _confirmHandler = null;
 export function getSystemViewsHTML() {
     return `
         <!-- ROUTE 15: 15_settings -->
-        <div id="ms-view-settings" class="hidden max-w-3xl mx-auto flex flex-col gap-6">
+        <div id="ms-view-settings" class="hidden max-w-3xl mx-auto flex flex-col gap-4">
             <div class="flex flex-col gap-1">
                 <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary uppercase">System Configuration</span>
                 <h1 class="font-display text-display-md-mobile md:text-display-md text-light-on-surface dark:text-dark-on-surface">Settings</h1>
