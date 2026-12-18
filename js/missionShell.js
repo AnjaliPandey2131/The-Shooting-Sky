@@ -6,8 +6,13 @@
    ------------------------------------------------------------- */
 
 import { getLevelFromXp } from './progression.js';
-import { getWorldById } from './worlds.js';
-import { getModeById } from './modes.js';
+import { WORLDS, getWorldById, isWorldUnlocked } from './worlds.js';
+import { GAME_MODES, getModeById } from './modes.js';
+import { resolveGameConfig } from './gameRegistry.js';
+import { getTodaySeedKey } from './seed.js';
+import { SKINS, getSkinById } from './skins.js';
+import { getAbilityById } from './abilities.js';
+import { getArtifactForWorld } from './artifacts.js';
 import { ACHIEVEMENTS } from './achievements.js';
 import { generateFriendCode } from './social.js';
 import { toggleTheme, getTheme } from './theme.js';
@@ -18,10 +23,15 @@ let _callbacks = {};
 let _currentRoute = 'dashboard';
 let _lastData = null;
 
+const WORLD_IMAGES = {
+    earth: 'assets/stitch/worlds/image_1.png',
+    moon:  'assets/stitch/worlds/image_2.png',
+    mars:  'assets/stitch/worlds/image_3.png',
+    cyber: 'assets/stitch/worlds/image_4.png',
+    abyss: 'assets/stitch/worlds/image_5.png'
+};
+
 const ROUTE_TO_LEGACY_PANEL = {
-    modes: 'stats',
-    worlds: 'stats',
-    briefing: 'stats',
     stats: 'stats',
     leaderboard: 'leaderboard',
     'friends-leaderboard': 'leaderboard',
@@ -353,7 +363,196 @@ export function initMissionShell(containerEl, callbacks = {}) {
                     </div>
                 </div>
 
-                <!-- ROUTE BRIDGE: Phases 4-8 Legacy Panels -->
+                <!-- ROUTE 3: 03_game_mode_selection -->
+                <div id="ms-view-modes" class="hidden max-w-6xl mx-auto flex flex-col gap-6">
+                    <div class="flex flex-wrap items-end justify-between gap-4">
+                        <div class="flex flex-col gap-1">
+                            <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary uppercase">Step 1 of 3 · Select Protocol</span>
+                            <h1 class="font-display text-display-md-mobile md:text-display-md text-light-on-surface dark:text-dark-on-surface">Game Mode Selection</h1>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <span id="ms-modes-selected-pill" class="px-3 py-1.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-solar-amber">Classic Survival</span>
+                            <a href="#worlds" data-route="worlds" class="px-5 py-2.5 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg hover:opacity-95">Select World</a>
+                            <a href="#briefing" data-route="briefing" class="px-4 py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:border-cosmic-teal">Briefing</a>
+                        </div>
+                    </div>
+
+                    <div id="ms-modes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <!-- 1. Classic Survival -->
+                        <button type="button" data-select-mode="classic" class="ms-mode-card text-left p-6 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-cosmic-teal transition-colors flex flex-col justify-between gap-4">
+                            <div class="flex flex-col gap-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="px-2.5 py-1 rounded-sm bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm text-cosmic-teal">ENDLESS</span>
+                                    <span id="ms-mode-pb-classic" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">PB: —</span>
+                                </div>
+                                <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Classic Survival</h2>
+                                <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Endless survival across 5 escalating stages. Dodge meteors, collect coins, and race your Personal Best Ghost.</p>
+                            </div>
+                            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary">Standard Difficulty · 1.0x Score · Leaderboard</span>
+                        </button>
+
+                        <!-- 2. Time Attack (Unified Card with 120s Moderate & 60s Hard) -->
+                        <div data-mode-group="time_attack" class="ms-mode-card text-left p-6 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between gap-4">
+                            <div class="flex flex-col gap-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="px-2.5 py-1 rounded-sm bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm text-solar-amber">TIMED BLITZ</span>
+                                    <span id="ms-mode-pb-ta" class="font-mono text-mono-sm text-solar-amber tabular-nums">PB: —</span>
+                                </div>
+                                <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Time Attack</h2>
+                                <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">High-velocity countdown expeditions. Choose your timer tier below:</p>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <button type="button" data-select-mode="time_attack_120" class="ms-ta-tier p-3.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-cosmic-teal text-left flex flex-col gap-1 transition-colors">
+                                    <span class="font-mono text-mono-sm text-cosmic-teal">120 SECONDS</span>
+                                    <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">MODERATE MODE</span>
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1.25x Score · 1.2x XP</span>
+                                </button>
+                                <button type="button" data-select-mode="time_attack_60" class="ms-ta-tier p-3.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant hover:border-solar-amber text-left flex flex-col gap-1 transition-colors">
+                                    <span class="font-mono text-mono-sm text-solar-amber">60 SECONDS</span>
+                                    <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">HARD MODE</span>
+                                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1.75x Score · 1.5x XP</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 3. Challenge Mode -->
+                        <button type="button" data-select-mode="challenge" class="ms-mode-card text-left p-6 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-nebula-violet transition-colors flex flex-col justify-between gap-4">
+                            <div class="flex flex-col gap-2">
+                                <div class="flex items-center justify-between">
+                                    <span class="px-2.5 py-1 rounded-sm bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm text-nebula-violet">NO SHIELD</span>
+                                    <span id="ms-mode-pb-challenge" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">PB: —</span>
+                                </div>
+                                <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Challenge Mode</h2>
+                                <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Fast hazards, faster energy drain, and zero shields. High stakes with 1.6x score multiplier.</p>
+                            </div>
+                            <span class="font-label text-label-sm text-nebula-violet">Hardcore · 1.6x Score · 1.35x XP</span>
+                        </button>
+
+                        <!-- 4. Daily Seed -->
+                        <button type="button" data-select-mode="daily_seed" class="ms-mode-card text-left p-6 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-cosmic-teal transition-colors flex flex-col justify-between gap-4">
+                            <div class="flex flex-col gap-2">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span id="ms-daily-seed-badge" class="px-2.5 py-1 rounded-sm bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm text-cosmic-teal">TODAY SEED</span>
+                                    <span id="ms-mode-pb-daily" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">PB: —</span>
+                                </div>
+                                <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Daily Seed</h2>
+                                <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Deterministic daily pattern — identical hazards for every player today.</p>
+                            </div>
+                            <span id="ms-daily-seed-sub" class="font-label text-label-sm text-light-primary dark:text-dark-primary">1.2x Score · Daily Leaderboard</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- ROUTE 4: 04_world_selection -->
+                <div id="ms-view-worlds" class="hidden max-w-6xl mx-auto flex flex-col gap-6">
+                    <div class="flex flex-wrap items-end justify-between gap-4">
+                        <div class="flex flex-col gap-1">
+                            <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary uppercase">Step 2 of 3 · 5 Planetary Sectors</span>
+                            <h1 class="font-display text-display-md-mobile md:text-display-md text-light-on-surface dark:text-dark-on-surface">World Selection</h1>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <a href="#modes" data-route="modes" class="px-4 py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Back</a>
+                            <a href="#briefing" data-route="briefing" class="px-5 py-2.5 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg hover:opacity-95">Continue to Briefing</a>
+                        </div>
+                    </div>
+
+                    <div id="ms-worlds-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+                </div>
+
+                <!-- ROUTE 5: 05_game_briefing -->
+                <div id="ms-view-briefing" class="hidden max-w-5xl w-full mx-auto flex flex-col gap-6">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex items-center gap-2">
+                            <a href="#worlds" data-route="worlds" class="inline-flex items-center gap-2 px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-lg text-light-on-surface dark:text-dark-on-surface hover:border-cosmic-teal">Back to Worlds</a>
+                            <a href="#modes" data-route="modes" class="inline-flex items-center gap-2 px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:border-cosmic-teal">Change Mode</a>
+                        </div>
+                        <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary uppercase">Step 3 of 3 · Pre-Flight Briefing</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <!-- Left 7 cols: Selected Mode + World + Loadout -->
+                        <section class="lg:col-span-7 rounded-lg overflow-hidden bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col">
+                            <div class="relative h-56 overflow-hidden">
+                                <img id="ms-brief-img" src="assets/stitch/briefing/image_1.png" alt="Selected sector briefing" class="w-full h-full object-cover">
+                                <div class="absolute inset-0 bg-gradient-to-t from-dark-surface-container-low via-dark-surface-container-low/30 to-transparent"></div>
+                                <div class="absolute bottom-4 left-5 flex flex-col gap-1">
+                                    <span id="ms-brief-badge" class="px-2.5 py-0.5 w-fit rounded-sm bg-solar-amber text-dark-surface font-mono text-mono-sm">CLASSIC</span>
+                                    <h1 id="ms-brief-title" class="font-display text-display-md-mobile md:text-display-md text-ice-white">Earth Orbit · Classic Survival</h1>
+                                </div>
+                            </div>
+
+                            <div class="p-6 flex flex-col gap-5">
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+                                        <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Game Mode</span>
+                                        <p id="ms-brief-mode" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Classic Survival</p>
+                                    </div>
+                                    <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+                                        <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">World</span>
+                                        <p id="ms-brief-world" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Earth Orbit</p>
+                                    </div>
+                                    <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant">
+                                        <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Sector Twist</span>
+                                        <p id="ms-brief-twist" class="font-title text-title-md text-solar-amber">Classic Survival</p>
+                                    </div>
+                                </div>
+
+                                <!-- Equipped Skin Quick Switcher (Unlocked Skins Only) -->
+                                <div class="flex flex-col gap-2.5">
+                                    <div class="flex items-center justify-between">
+                                        <span class="font-label text-label-lg text-light-on-surface dark:text-dark-on-surface">Equipped Character Skin</span>
+                                        <a href="#armory" data-route="armory" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline">Open Armory</a>
+                                    </div>
+                                    <div id="ms-brief-skins-grid" class="grid grid-cols-2 sm:grid-cols-3 gap-3"></div>
+                                </div>
+
+                                <!-- Ability & Artifact Summary -->
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                                    <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
+                                        <span class="font-mono text-mono-sm text-cosmic-teal uppercase">Active Ability</span>
+                                        <span id="ms-brief-ability" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Starlight Dash</span>
+                                    </div>
+                                    <div class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-0.5">
+                                        <span class="font-mono text-mono-sm text-nebula-violet uppercase">World Artifact</span>
+                                        <span id="ms-brief-artifact" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Orbital Core</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- Right 5 cols: Gameplay Instructions & Start CTA -->
+                        <section class="lg:col-span-5 p-6 rounded-lg bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between gap-6">
+                            <div class="flex flex-col gap-4">
+                                <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Flight Instructions</h2>
+                                <ul class="flex flex-col gap-3 text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                    <li class="flex items-start gap-3">
+                                        <kbd class="px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">A / D</kbd>
+                                        <span>Move left and right (or Arrow keys / Touch) to dodge falling meteors.</span>
+                                    </li>
+                                    <li class="flex items-start gap-3">
+                                        <kbd class="px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">SPACE</kbd>
+                                        <span>Jump onto floating platforms and collect glowing coins to restore energy.</span>
+                                    </li>
+                                    <li class="flex items-start gap-3">
+                                        <kbd class="px-2 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">S</kbd>
+                                        <span>Crouch to slip underneath low-flying cosmic hazards.</span>
+                                    </li>
+                                    <li class="flex items-start gap-3">
+                                        <span class="px-2 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal shrink-0">SHIELD</span>
+                                        <span>Every 10 coins grants a protective shield (disabled in Challenge Mode).</span>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="flex flex-col gap-3 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant">
+                                <button type="button" id="ms-brief-start-btn" class="w-full py-3.5 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg text-center hover:opacity-95 transition-opacity">Start Game</button>
+                                <a href="#worlds" data-route="worlds" class="w-full py-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-sm text-center text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">Switch Sector</a>
+                            </div>
+                        </section>
+                    </div>
+                </div>
+
+                <!-- ROUTE BRIDGE: Phases 5-8 Legacy Panels -->
                 <div id="stitch-legacy-host" class="hidden max-w-6xl mx-auto"></div>
             </main>
         </div>
@@ -442,13 +641,26 @@ function _bindShellEvents() {
     // Launch Mission CTA
     _root.querySelector('#ms-launch-game-btn')?.addEventListener('click', () => _callbacks.onStartGame?.());
 
-    // Quick Launch Mode cards
+    // Quick Launch Mode cards (Dashboard)
     _root.querySelectorAll('[data-quick-mode]').forEach((btn) => {
         btn.addEventListener('click', () => {
             const modeId = btn.dataset.quickMode;
             _callbacks.onSelectMode?.(modeId);
             _callbacks.onStartGame?.();
         });
+    });
+
+    // Mode Selection (03_game_mode_selection)
+    _root.querySelectorAll('[data-select-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const modeId = btn.dataset.selectMode;
+            _callbacks.onSelectMode?.(modeId);
+        });
+    });
+
+    // Briefing Start Game CTA (05_game_briefing)
+    _root.querySelector('#ms-brief-start-btn')?.addEventListener('click', () => {
+        _callbacks.onStartGame?.();
     });
 
     // Profile: Copy Friend ID
@@ -507,13 +719,20 @@ export function navigateTo(route = 'dashboard') {
 
     const dashView = _root.querySelector('#ms-view-dashboard');
     const profView = _root.querySelector('#ms-view-profile');
+    const modesView = _root.querySelector('#ms-view-modes');
+    const worldsView = _root.querySelector('#ms-view-worlds');
+    const briefView = _root.querySelector('#ms-view-briefing');
     const legacyHost = _root.querySelector('#stitch-legacy-host');
 
     dashView?.classList.toggle('hidden', route !== 'dashboard');
     profView?.classList.toggle('hidden', route !== 'profile');
+    modesView?.classList.toggle('hidden', route !== 'modes');
+    worldsView?.classList.toggle('hidden', route !== 'worlds');
+    briefView?.classList.toggle('hidden', route !== 'briefing');
 
+    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing']);
     const legacyPanel = ROUTE_TO_LEGACY_PANEL[route];
-    const isLegacy = Boolean(legacyPanel) && route !== 'dashboard' && route !== 'profile';
+    const isLegacy = Boolean(legacyPanel) && !nativeRoutes.has(route);
     legacyHost?.classList.toggle('hidden', !isLegacy);
 
     if (isLegacy) {
@@ -544,7 +763,7 @@ export function navigateTo(route = 'dashboard') {
     window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-export function updateMissionShellData({ user, profile, recentRuns = [], activeWorldId = 'earth', activeModeId = 'classic' }) {
+export function updateMissionShellData({ user, profile, recentRuns = [], gameStats = [], activeWorldId = 'earth', activeModeId = 'classic', activeSkinId = 'cyan', activeAbilityId = 'dash' }) {
     if (!_root || !profile) return;
 
     const displayName = profile.displayName || user?.displayName || 'Space Traveller';
@@ -685,6 +904,199 @@ export function updateMissionShellData({ user, profile, recentRuns = [], activeW
                 <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${a.desc || ''}</span>
             </div>`).join('')
             : `<p class="col-span-2 text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No badges unlocked yet. Complete runs and missions to earn achievements.</p>`;
+    }
+
+    // Mode Selection (03_game_mode_selection)
+    _renderModesView(activeModeId, gameStats);
+
+    // World Selection (04_world_selection)
+    _renderWorldsView(profile, gameStats, activeWorldId);
+
+    // Game Briefing (05_game_briefing)
+    _renderBriefingView(profile, activeWorldId, activeModeId, activeSkinId, activeAbilityId);
+}
+
+function _bestForMode(gameStats, modeIds) {
+    let best = 0;
+    for (const st of gameStats || []) {
+        const gid = String(st.gameId || st.id || '');
+        if (modeIds.some((tag) => gid.includes(tag))) {
+            best = Math.max(best, st.bestScore || 0);
+        }
+    }
+    return best;
+}
+
+function _bestForWorld(gameStats, worldId) {
+    const tag = `${String(worldId || 'earth').toUpperCase()}_`;
+    let best = 0;
+    for (const st of gameStats || []) {
+        const gid = String(st.gameId || st.id || '');
+        if (gid.startsWith(tag)) {
+            best = Math.max(best, st.bestScore || 0);
+        }
+    }
+    return best;
+}
+
+function _getMidnightCountdown() {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const diffMs = Math.max(0, midnight - now);
+    const hrs = Math.floor(diffMs / 3600000);
+    const mins = Math.floor((diffMs % 3600000) / 60000);
+    return `${String(hrs).padStart(2, '0')}h ${String(mins).padStart(2, '0')}m`;
+}
+
+function _renderModesView(activeModeId, gameStats) {
+    const mode = getModeById(activeModeId);
+    const pillLabel = activeModeId === 'time_attack_120'
+        ? 'Time Attack · 120s Moderate'
+        : activeModeId === 'time_attack_60'
+            ? 'Time Attack · 60s Hard'
+            : mode.name;
+    _setText('#ms-modes-selected-pill', pillLabel);
+
+    const pbClassic = _bestForMode(gameStats, ['_CLASSIC_']);
+    const pbTA = _bestForMode(gameStats, ['_TIME_ATTACK_']);
+    const pbChallenge = _bestForMode(gameStats, ['_CHALLENGE_']);
+    const pbDaily = _bestForMode(gameStats, ['_DAILY_SEED_']);
+
+    _setText('#ms-mode-pb-classic', pbClassic > 0 ? `PB: ${pbClassic.toLocaleString()}` : 'PB: —');
+    _setText('#ms-mode-pb-ta', pbTA > 0 ? `PB: ${pbTA.toLocaleString()}` : 'PB: —');
+    _setText('#ms-mode-pb-challenge', pbChallenge > 0 ? `PB: ${pbChallenge.toLocaleString()}` : 'PB: —');
+    _setText('#ms-mode-pb-daily', pbDaily > 0 ? `PB: ${pbDaily.toLocaleString()}` : 'PB: —');
+
+    _setText('#ms-daily-seed-badge', `SEED ${getTodaySeedKey()}`);
+    _setText('#ms-daily-seed-sub', `1.2x Score · Resets in ${_getMidnightCountdown()}`);
+
+    const isTimeAttack = activeModeId === 'time_attack_120' || activeModeId === 'time_attack_60';
+    _root.querySelectorAll('.ms-mode-card').forEach((card) => {
+        const cardMode = card.dataset.selectMode || (card.dataset.modeGroup === 'time_attack' ? 'time_attack' : '');
+        const selected = cardMode === activeModeId || (cardMode === 'time_attack' && isTimeAttack);
+        card.classList.toggle('border-2', selected);
+        card.classList.toggle('border-cosmic-teal', selected);
+        card.classList.toggle('bg-light-surface-container', selected);
+        card.classList.toggle('dark:bg-dark-surface-container', selected);
+        card.classList.toggle('border-light-outline-variant', !selected);
+        card.classList.toggle('dark:border-dark-outline-variant', !selected);
+    });
+
+    _root.querySelectorAll('.ms-ta-tier').forEach((tierBtn) => {
+        const mId = tierBtn.dataset.selectMode;
+        const selected = mId === activeModeId;
+        tierBtn.classList.toggle('border-2', selected);
+        tierBtn.classList.toggle('border-cosmic-teal', selected && mId === 'time_attack_120');
+        tierBtn.classList.toggle('border-solar-amber', selected && mId === 'time_attack_60');
+    });
+}
+
+function _renderWorldsView(profile, gameStats, activeWorldId) {
+    const grid = _root.querySelector('#ms-worlds-grid');
+    if (!grid) return;
+
+    const bestScore = profile.bestScore || 0;
+    const totalCoins = profile.totalCoins || 0;
+    const unlockedList = profile.unlockedWorlds || [];
+    const ownedArtifacts = Array.isArray(profile.collectedArtifacts) ? profile.collectedArtifacts : [];
+
+    grid.innerHTML = WORLDS.map((w) => {
+        const unlocked = isWorldUnlocked(w, bestScore, totalCoins, unlockedList);
+        const isSelected = w.id === activeWorldId;
+        const imgSrc = WORLD_IMAGES[w.id] || WORLD_IMAGES.earth;
+        const worldBest = _bestForWorld(gameStats, w.id);
+        const art = getArtifactForWorld(w.id);
+        const hasArt = ownedArtifacts.includes(art.id);
+
+        if (!unlocked) {
+            return `<article class="rounded-lg overflow-hidden bg-light-surface-container-lowest dark:bg-dark-surface-dim border border-dashed border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between">
+                <div>
+                    <div class="relative h-40 overflow-hidden">
+                        <img src="${imgSrc}" alt="${w.name}" class="w-full h-full object-cover grayscale opacity-50">
+                        <span class="absolute top-3 right-3 px-2.5 py-0.5 rounded-sm bg-dark-surface/90 border border-dark-outline-variant font-mono text-mono-sm text-dark-on-surface-variant">LOCKED</span>
+                    </div>
+                    <div class="p-5 flex flex-col gap-1.5">
+                        <h2 class="font-headline text-headline-md text-light-on-surface-variant dark:text-dark-on-surface-variant">${w.name}</h2>
+                        <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">${w.description}</p>
+                    </div>
+                </div>
+                <div class="px-5 pb-5 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+                    <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Need ${w.unlockScore.toLocaleString()} Score or ${w.unlockCoins} Coins</span>
+                    <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant shrink-0">Locked</span>
+                </div>
+            </article>`;
+        }
+
+        const borderCls = isSelected
+            ? 'bg-light-surface-container dark:bg-dark-surface-container border-2 border-cosmic-teal'
+            : 'bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant hover:border-cosmic-teal/70';
+
+        return `<article class="rounded-lg overflow-hidden ${borderCls} flex flex-col justify-between transition-colors">
+            <div>
+                <div class="relative h-40 overflow-hidden">
+                    <img src="${imgSrc}" alt="${w.name}" class="w-full h-full object-cover">
+                    ${isSelected ? '<span class="absolute top-3 left-3 px-2.5 py-0.5 rounded-sm bg-dark-primary-container font-mono text-mono-sm text-dark-on-primary-container">SELECTED</span>' : ''}
+                    <span class="absolute top-3 right-3 px-2.5 py-0.5 rounded-sm bg-dark-surface/90 border border-cosmic-teal/50 font-mono text-mono-sm text-cosmic-teal">${w.twistLabel.toUpperCase()}</span>
+                </div>
+                <div class="p-5 flex flex-col gap-1.5">
+                    <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">${w.name}</h2>
+                    <p class="text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">${w.description}</p>
+                </div>
+            </div>
+            <div class="px-5 pb-5 pt-3 border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between gap-2">
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Best: ${worldBest > 0 ? worldBest.toLocaleString() : '—'}${hasArt ? ` · ★ ${art.name}` : ''}</span>
+                <button type="button" data-select-world="${w.id}" class="font-label text-label-sm ${isSelected ? 'text-cosmic-teal font-semibold' : 'text-light-primary dark:text-dark-primary hover:underline'} shrink-0">${isSelected ? 'Active Sector' : 'Select Sector'}</button>
+            </div>
+        </article>`;
+    }).join('');
+
+    grid.querySelectorAll('[data-select-world]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            _callbacks.onSelectWorld?.(btn.dataset.selectWorld);
+        });
+    });
+}
+
+function _renderBriefingView(profile, activeWorldId, activeModeId, activeSkinId, activeAbilityId) {
+    const world = getWorldById(activeWorldId);
+    const mode = getModeById(activeModeId);
+    const regCfg = resolveGameConfig(activeWorldId, activeModeId);
+    const ability = getAbilityById(activeAbilityId);
+    const artifact = getArtifactForWorld(world.id);
+    const ownedArtifacts = Array.isArray(profile.collectedArtifacts) ? profile.collectedArtifacts : [];
+    const hasArt = ownedArtifacts.includes(artifact.id);
+
+    const imgEl = _root.querySelector('#ms-brief-img');
+    if (imgEl) {
+        imgEl.src = WORLD_IMAGES[world.id] || 'assets/stitch/briefing/image_1.png';
+        imgEl.alt = `${world.name} sector briefing`;
+    }
+
+    _setText('#ms-brief-badge', `${mode.badge} · ${regCfg.difficulty}`);
+    _setText('#ms-brief-title', `${world.name} · ${mode.name}`);
+    _setText('#ms-brief-mode', mode.name);
+    _setText('#ms-brief-world', world.name);
+    _setText('#ms-brief-twist', world.twistLabel);
+    _setText('#ms-brief-ability', ability.name);
+    _setText('#ms-brief-artifact', hasArt ? `${artifact.name} (Collected)` : `${artifact.name} (Spawns Mid-Run)`);
+
+    const skinsGrid = _root.querySelector('#ms-brief-skins-grid');
+    if (skinsGrid) {
+        const unlockedSkinIds = Array.isArray(profile.unlockedSkins) ? profile.unlockedSkins : ['cyan'];
+        const unlockedSkins = SKINS.filter((s) => unlockedSkinIds.includes(s.id) || s.cost === 0);
+        skinsGrid.innerHTML = unlockedSkins.map((s) => {
+            const equipped = s.id === activeSkinId;
+            return `<button type="button" data-brief-skin="${s.id}" class="p-3 rounded bg-light-surface-container dark:bg-dark-surface-container ${equipped ? 'border-2 border-cosmic-teal' : 'border border-light-outline-variant dark:border-dark-outline-variant hover:border-cosmic-teal/60'} text-left flex flex-col gap-1 transition-colors">
+                <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${s.name}</span>
+                <span class="text-label-sm ${equipped ? 'text-cosmic-teal' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'}">${equipped ? 'Equipped' : 'Unlocked'}</span>
+            </button>`;
+        }).join('');
+
+        skinsGrid.querySelectorAll('[data-brief-skin]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                _callbacks.onSelectSkin?.(btn.dataset.briefSkin);
+            });
+        });
     }
 }
 

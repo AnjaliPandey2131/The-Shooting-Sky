@@ -40,6 +40,8 @@ let _friendsSubTab  = 'leaderboard';
 let _currentStreak  = 0;
 let _totalGems      = 0;
 let _cachedProfile  = null;
+let _cachedRecentRuns = [];
+let _cachedGameStats  = [];
 
 // ── Public API ────────────────────────────────────────────────────────────────
 export function getActiveWorldId() {
@@ -92,6 +94,20 @@ export function hideDashboard() {
 export async function refreshDashboardAfterGame() {
     if (!_user) return;
     await _loadAndRender();
+}
+
+function _syncMissionShell() {
+    if (!_cachedProfile) return;
+    updateMissionShellData({
+        user: _user,
+        profile: _cachedProfile,
+        recentRuns: _cachedRecentRuns,
+        gameStats: _cachedGameStats,
+        activeWorldId: _selectedWorld,
+        activeModeId: _selectedMode,
+        activeSkinId: _selectedSkin,
+        activeAbilityId: _selectedAbility
+    });
 }
 
 const svg = (paths, size = 16) =>
@@ -496,6 +512,27 @@ function _build() {
             _selectedMode = modeId;
             saveLocalModeId(modeId);
             _renderModeSelector();
+            _syncMissionShell();
+        },
+        onSelectWorld: async (worldId) => {
+            _selectedWorld = worldId;
+            saveLocalWorldId(worldId);
+            if (_cachedProfile) _cachedProfile.selectedWorld = worldId;
+            if (_user) {
+                try { await saveSelectedWorld(_user.uid, worldId); } catch (e) {}
+            }
+            if (_cachedProfile) _renderWorldSelector(_cachedProfile);
+            _syncMissionShell();
+        },
+        onSelectSkin: async (skinId) => {
+            _selectedSkin = skinId;
+            saveLocalSkinId(skinId);
+            if (_cachedProfile) _cachedProfile.selectedSkin = skinId;
+            if (_user) {
+                try { await equipSkin(_user.uid, skinId); } catch (e) {}
+            }
+            if (_cachedProfile) _renderArmory(_cachedProfile);
+            _syncMissionShell();
         },
         onSaveDisplayName: async (newName) => {
             if (!_user) throw new Error('Not authenticated');
@@ -912,18 +949,19 @@ async function _loadAndRender() {
         }
 
         let recentRuns = [];
+        let gameStats = [];
         try {
-            const recentRes = await fetchRecentRuns(_user.uid, 3);
+            const [recentRes, statsRes] = await Promise.all([
+                fetchRecentRuns(_user.uid, 3),
+                fetchGameStats(_user.uid)
+            ]);
             recentRuns = recentRes?.runs || [];
+            gameStats = Array.isArray(statsRes) ? statsRes : [];
         } catch (e) {}
+        _cachedRecentRuns = recentRuns;
+        _cachedGameStats = gameStats;
 
-        updateMissionShellData({
-            user: _user,
-            profile,
-            recentRuns,
-            activeWorldId: _selectedWorld,
-            activeModeId: _selectedMode
-        });
+        _syncMissionShell();
     } catch (err) {
         console.error('[Dashboard] Failed to load profile:', err);
     }
