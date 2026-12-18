@@ -17,6 +17,14 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { generateFriendCode } from './social.js';
 import { toggleTheme, getTheme } from './theme.js';
 import { sound } from './audio.js';
+import {
+    getSocialViewsHTML,
+    bindSocialViews,
+    setSocialContext,
+    loadGlobalLeaderboard,
+    loadFriendsLeaderboard,
+    loadFriendManagement
+} from './socialViews.js';
 
 let _root = null;
 let _callbacks = {};
@@ -34,9 +42,6 @@ const WORLD_IMAGES = {
 
 const ROUTE_TO_LEGACY_PANEL = {
     stats: 'stats',
-    leaderboard: 'leaderboard',
-    'friends-leaderboard': 'leaderboard',
-    friends: 'leaderboard',
     missions: 'missions',
     achievements: 'missions',
     armory: 'armory',
@@ -70,7 +75,13 @@ export function initMissionShell(containerEl, callbacks = {}) {
                     ${_navLinkHTML('modes', 'Play', '<polygon points="6 3 20 12 6 21 6 3"></polygon>')}
                     ${_navLinkHTML('worlds', 'Universe', '<circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path>')}
                     ${_navLinkHTML('leaderboard', 'Leaderboard', '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>')}
-                    ${_navLinkHTML('friends', 'Friends', '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>')}
+                    <a href="#friends" data-route="friends" class="ms-nav-link inline-flex items-center justify-between px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
+                        <span class="inline-flex items-center gap-3">
+                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path></svg>
+                            <span>Friends</span>
+                        </span>
+                        <span id="ms-friends-badge" class="hidden px-1.5 py-0.5 rounded-sm bg-cosmic-teal text-dark-surface font-mono text-mono-sm tabular-nums">0</span>
+                    </a>
                     ${_navLinkHTML('armory', 'Armory', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>')}
                     <a href="#missions" data-route="missions" class="ms-nav-link inline-flex items-center justify-between px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
                         <span class="inline-flex items-center gap-3">
@@ -613,7 +624,9 @@ export function initMissionShell(containerEl, callbacks = {}) {
                     </div>
                 </div>
 
-                <!-- ROUTE BRIDGE: Phases 6-8 Legacy Panels -->
+                ${getSocialViewsHTML()}
+
+                <!-- ROUTE BRIDGE: Phases 7-8 Legacy Panels -->
                 <div id="stitch-legacy-host" class="hidden max-w-6xl mx-auto"></div>
             </main>
         </div>
@@ -630,6 +643,7 @@ export function initMissionShell(containerEl, callbacks = {}) {
 
     _root.appendChild(shell);
     _bindShellEvents();
+    bindSocialViews(_root, navigateTo);
     navigateTo('dashboard');
     return shell.querySelector('#stitch-legacy-host');
 }
@@ -801,6 +815,9 @@ export function navigateTo(route = 'dashboard') {
     const worldsView = _root.querySelector('#ms-view-worlds');
     const briefView = _root.querySelector('#ms-view-briefing');
     const resView = _root.querySelector('#ms-view-result');
+    const lbView = _root.querySelector('#ms-view-leaderboard');
+    const flbView = _root.querySelector('#ms-view-friends-leaderboard');
+    const frView = _root.querySelector('#ms-view-friends');
     const legacyHost = _root.querySelector('#stitch-legacy-host');
 
     dashView?.classList.toggle('hidden', route !== 'dashboard');
@@ -809,11 +826,18 @@ export function navigateTo(route = 'dashboard') {
     worldsView?.classList.toggle('hidden', route !== 'worlds');
     briefView?.classList.toggle('hidden', route !== 'briefing');
     resView?.classList.toggle('hidden', route !== 'result');
+    lbView?.classList.toggle('hidden', route !== 'leaderboard');
+    flbView?.classList.toggle('hidden', route !== 'friends-leaderboard');
+    frView?.classList.toggle('hidden', route !== 'friends');
 
-    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result']);
+    const nativeRoutes = new Set(['dashboard', 'profile', 'modes', 'worlds', 'briefing', 'result', 'leaderboard', 'friends-leaderboard', 'friends']);
     const legacyPanel = ROUTE_TO_LEGACY_PANEL[route];
     const isLegacy = Boolean(legacyPanel) && !nativeRoutes.has(route);
     legacyHost?.classList.toggle('hidden', !isLegacy);
+
+    if (route === 'leaderboard') loadGlobalLeaderboard();
+    else if (route === 'friends-leaderboard') loadFriendsLeaderboard();
+    else if (route === 'friends') loadFriendManagement();
 
     if (isLegacy) {
         _callbacks.onActivateLegacyPanel?.(legacyPanel, route);
@@ -845,6 +869,7 @@ export function navigateTo(route = 'dashboard') {
 
 export function updateMissionShellData({ user, profile, recentRuns = [], gameStats = [], activeWorldId = 'earth', activeModeId = 'classic', activeSkinId = 'cyan', activeAbilityId = 'dash' }) {
     if (!_root || !profile) return;
+    setSocialContext(user, profile);
 
     const displayName = profile.displayName || user?.displayName || 'Space Traveller';
     const firstName = displayName.split(' ')[0];
