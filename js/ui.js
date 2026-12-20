@@ -47,6 +47,7 @@ export class UIManager {
         this.expEventLabel = document.getElementById('exp-event-label');
         this.expProgText   = document.getElementById('exp-prog-text');
         this.expBarFill    = document.getElementById('exp-bar-fill');
+        this.expPortalLabel = document.getElementById('exp-portal-label');
         this.expResultScreen = document.getElementById('expedition-result-screen');
 
         // HUD diff cache to avoid 60Hz DOM thrashing
@@ -366,11 +367,17 @@ export class UIManager {
             this._hudCache.expVisible = true;
             this.expeditionHud.classList.remove('hidden');
         }
-        const lvlText = exp.cfg.rocketType === 'interceptor' ? 'HARD' : 'MOD';
-        if (this._hudCache.lvl !== lvlText) {
+        const lvlText = exp.cfg.id === 'time_attack_120'
+            ? `STAGE ${(exp.stageIndex || 0) + 1}/4`
+            : 'HARD';
+        const subText = exp.cfg.id === 'time_attack_120'
+            ? (exp.currentStageName || 'LAUNCH PHASE')
+            : exp.cfg.destination;
+        if (this._hudCache.lvl !== lvlText || this._hudCache.lvlSub !== subText) {
             this._hudCache.lvl = lvlText;
+            this._hudCache.lvlSub = subText;
             this.hudLevelVal.textContent = lvlText;
-            this.hudLevelName.textContent = exp.cfg.destination;
+            this.hudLevelName.textContent = subText;
         }
         const timeStr = this.formatTime(Math.ceil(exp.remaining));
         if (this._hudCache.time !== timeStr) {
@@ -407,6 +414,11 @@ export class UIManager {
             this._hudCache.expEvent = exp.activeEventLabel;
             this.expEventLabel.textContent = exp.activeEventLabel;
         }
+        const portalText = exp.wormholes?.getDiscoveryText?.() || '';
+        if (this.expPortalLabel && this._hudCache.expPortal !== portalText) {
+            this._hudCache.expPortal = portalText;
+            this.expPortalLabel.textContent = portalText;
+        }
     }
 
     showExpeditionResult({ success, reason, cfg, elapsed, progress, coinsCollected, energyRemaining, xpEarned = 0 }) {
@@ -426,7 +438,7 @@ export class UIManager {
             badgeEl.className = `ta-badge ${cfg.rocketType === 'interceptor' ? 'ta-badge-hard' : 'ta-badge-mod'}`;
         }
         if (titleEl) {
-            titleEl.textContent = success ? 'MISSION COMPLETED!' : 'MISSION FAILED';
+            titleEl.textContent = success ? 'MISSION SURVIVED!' : 'MISSION FAILED';
             titleEl.classList.toggle('exp-success', success);
         }
         if (reasonEl) reasonEl.textContent = reason || '';

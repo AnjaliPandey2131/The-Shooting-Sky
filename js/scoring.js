@@ -55,7 +55,8 @@ export function validateAndNormalizeRunResult(cfg, raw = {}) {
     });
     const xpMult = (cfg.rewardRules?.xpMult || 1.0) * (SEASONAL_EVENT.xpMult || 1.0);
     const completionXp = completionStatus === 'completed' ? (cfg.rewardRules?.xpCompletionBonus || 0) : 0;
-    const xpEarned = Math.max(15, Math.round(baseXp * xpMult + completionXp));
+    const bonusXp = Math.max(0, Math.min(500, Math.floor(raw.bonusXp || 0)));
+    const xpEarned = Math.max(15, Math.round(baseXp * xpMult + completionXp + bonusXp));
 
     const performanceRating = computePerformanceRating(cfg, {
         completionStatus,

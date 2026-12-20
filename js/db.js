@@ -259,6 +259,7 @@ export async function saveGameRun(uid, runData) {
         worldCompleted         = false,
         recordsToLeaderboard   = true,
         energyRemaining        = 0,
+        bonusXp                = 0,
         startedAtMs            = null
     } = runData;
 
@@ -273,7 +274,8 @@ export async function saveGameRun(uid, runData) {
         gameStatus,
         nearMissCount,
         maxCombo,
-        bossesDefeated
+        bossesDefeated,
+        bonusXp
     });
 
     const roundedScore     = validated.score;

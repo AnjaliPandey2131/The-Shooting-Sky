@@ -12,7 +12,8 @@ export const DEFAULT_SETTINGS = {
     touchOpacity: 0.65,        // 0.45 | 0.65 | 0.85
     haptics: true,             // true | false
     reducedMotion: false,      // true | false
-    performanceMode: false     // true | false
+    performanceMode: false,    // true | false
+    navStyle: 'arrows'         // 'arrows' | 'wasd'
 };
 
 export function loadSettings() {
@@ -26,7 +27,8 @@ export function loadSettings() {
             touchOpacity: [0.45, 0.65, 0.85].includes(Number(parsed.touchOpacity)) ? Number(parsed.touchOpacity) : DEFAULT_SETTINGS.touchOpacity,
             haptics: typeof parsed.haptics === 'boolean' ? parsed.haptics : DEFAULT_SETTINGS.haptics,
             reducedMotion: typeof parsed.reducedMotion === 'boolean' ? parsed.reducedMotion : DEFAULT_SETTINGS.reducedMotion,
-            performanceMode: typeof parsed.performanceMode === 'boolean' ? parsed.performanceMode : DEFAULT_SETTINGS.performanceMode
+            performanceMode: typeof parsed.performanceMode === 'boolean' ? parsed.performanceMode : DEFAULT_SETTINGS.performanceMode,
+            navStyle: ['arrows', 'wasd'].includes(parsed.navStyle) ? parsed.navStyle : DEFAULT_SETTINGS.navStyle
         };
     } catch (e) {
         return { ...DEFAULT_SETTINGS };

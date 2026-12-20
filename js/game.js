@@ -204,13 +204,26 @@ export class GameEngine {
                 return;
             }
 
-            if ((this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION) && !this.isPaused) {
+            if (this.state === GAME_STATE.PLAYING && !this.isPaused) {
                 if (e.code === 'ArrowLeft'  || e.code === 'KeyA') this.keys.left  = true;
                 if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
                 if (e.code === 'ArrowUp'    || e.code === 'KeyW') this.keys.jump  = true;
                 if (e.code === 'ArrowDown'  || e.code === 'KeyS') this.keys.down  = true;
-                if (this.state === GAME_STATE.PLAYING && (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE')) {
+                if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
                     this._triggerDashAbility();
+                }
+            } else if (this.state === GAME_STATE.EXPEDITION && !this.isPaused) {
+                const useWasd = this.settings?.navStyle === 'wasd';
+                if (useWasd) {
+                    if (e.code === 'KeyA') this.keys.left  = true;
+                    if (e.code === 'KeyD') this.keys.right = true;
+                    if (e.code === 'KeyW') this.keys.jump  = true;
+                    if (e.code === 'KeyS') this.keys.down  = true;
+                } else {
+                    if (e.code === 'ArrowLeft')  this.keys.left  = true;
+                    if (e.code === 'ArrowRight') this.keys.right = true;
+                    if (e.code === 'ArrowUp')    this.keys.jump  = true;
+                    if (e.code === 'ArrowDown')  this.keys.down  = true;
                 }
             }
         });
@@ -337,6 +350,7 @@ export class GameEngine {
         const hapticsEl = document.getElementById('set-haptics');
         const motionEl  = document.getElementById('set-reduced-motion');
         const perfEl    = document.getElementById('set-perf-mode');
+        const navEl     = document.getElementById('set-nav-style');
 
         const syncInputs = () => {
             if (layoutEl)  layoutEl.value = this.settings.touchLayout;
@@ -345,6 +359,7 @@ export class GameEngine {
             if (hapticsEl) hapticsEl.checked = this.settings.haptics;
             if (motionEl)  motionEl.checked = this.settings.reducedMotion;
             if (perfEl)    perfEl.checked = this.settings.performanceMode;
+            if (navEl)     navEl.value = this.settings.navStyle || 'arrows';
         };
         syncInputs();
 
@@ -355,13 +370,16 @@ export class GameEngine {
                 touchOpacity:    opacityEl ? Number(opacityEl.value) : this.settings.touchOpacity,
                 haptics:         hapticsEl ? hapticsEl.checked : this.settings.haptics,
                 reducedMotion:   motionEl ? motionEl.checked : this.settings.reducedMotion,
-                performanceMode: perfEl ? perfEl.checked : this.settings.performanceMode
+                performanceMode: perfEl ? perfEl.checked : this.settings.performanceMode,
+                navStyle:        navEl ? navEl.value : (this.settings.navStyle || 'arrows')
             });
+            document.getElementById('nav-opt-arrows')?.classList.toggle('selected', this.settings.navStyle === 'arrows');
+            document.getElementById('nav-opt-wasd')?.classList.toggle('selected', this.settings.navStyle === 'wasd');
             this.particles.setPerfMode(this.settings.performanceMode);
             if (this._resizeCanvas) this._resizeCanvas();
         };
 
-        [layoutEl, sizeEl, opacityEl, hapticsEl, motionEl, perfEl].forEach(el => {
+        [layoutEl, sizeEl, opacityEl, hapticsEl, motionEl, perfEl, navEl].forEach(el => {
             el?.addEventListener('change', onChange);
         });
     }
@@ -554,6 +572,7 @@ export class GameEngine {
         if (runOptions) {
             this._lastRunOptions = runOptions;
         }
+        this.settings = loadSettings();
         const opts = this._lastRunOptions || {};
         this.activeWorld = getWorldById(opts.worldId || getSavedWorldId());
         this.activeMode = getModeById(opts.modeId || getSavedModeId());
@@ -741,8 +760,6 @@ export class GameEngine {
         const cfg = exp.cfg;
         if (success) {
             sound.playShieldEarned();
-            this.particles.createExplosion(exp.rocket.x, exp.rocket.y, cfg.accent, 45, 1.8);
-            this.particles.createExplosion(exp.rocket.x, exp.rocket.y, '#facc15', 30, 1.5);
         } else {
             sound.playImpact();
             sound.playWomp();
@@ -753,7 +770,9 @@ export class GameEngine {
         const totalCoins = exp.coinsCollected + (success ? cfg.rewardCoinsBonus : 0);
         const finalScore = Math.floor(exp.score);
         const survivalTime = Math.round(exp.elapsed);
-        const xpPreview = Math.round((25 + finalScore / 120 + survivalTime * 1.2 + totalCoins * 4) * 1.2 + (success ? cfg.xpBonus : 0));
+        const bonusXp = Math.floor(exp.bonusXp || 0);
+        const totalGems = (exp.bonusGems || 0) + (success && cfg.rocketType === 'interceptor' ? 1 : 0);
+        const xpPreview = Math.round((25 + finalScore / 120 + survivalTime * 1.2 + totalCoins * 4) * 1.2 + (success ? cfg.xpBonus : 0) + bonusXp);
 
         setTimeout(() => {
             if (this._onShowResultCb && this._lastRunPayload) {
@@ -778,8 +797,9 @@ export class GameEngine {
                 startedAtMs: this._currentRunStartedAt,
                 score: finalScore,
                 coinsCollected: totalCoins,
-                gemsCollected: success && cfg.rocketType === 'interceptor' ? 1 : 0,
-                netGemsDelta: success && cfg.rocketType === 'interceptor' ? 1 : 0,
+                gemsCollected: totalGems,
+                netGemsDelta: totalGems,
+                bonusXp,
                 highestStageReached: success ? 5 : Math.max(1, Math.min(5, Math.ceil((exp.progress / 100) * 5))),
                 highestStageName: cfg.destination,
                 survivalTime,
@@ -997,28 +1017,12 @@ export class GameEngine {
         }
 
         if (this.isPaused || this.tutorialPaused) {
-            if (this.state === GAME_STATE.EXPEDITION) {
-            this.expedition.update(dt, this.keys, sound, this.particles, {
-                onEnd: (success, reason) => this._finalizeExpedition(success, reason)
-            });
-            this.ui.updateExpeditionHUD(this.expedition);
-            return;
-        }
-
-        this.spaceBackground.update(dt);
+            this.spaceBackground.update(dt);
             return;
         }
 
         if (this.state === GAME_STATE.REVIVE) {
-            if (this.state === GAME_STATE.EXPEDITION) {
-            this.expedition.update(dt, this.keys, sound, this.particles, {
-                onEnd: (success, reason) => this._finalizeExpedition(success, reason)
-            });
-            this.ui.updateExpeditionHUD(this.expedition);
-            return;
-        }
-
-        this.spaceBackground.update(dt);
+            this.spaceBackground.update(dt);
             this.reviveTimer -= dt;
             this._updateReviveUI();
             if (this.reviveTimer <= 0) {

@@ -7,6 +7,14 @@
 
 import { CONFIG } from './config.js';
 import { FloatingText } from './coins.js';
+import { WormholeManager } from './wormholes.js';
+
+export const EXPEDITION_STAGES_120 = [
+    { level: 1, name: 'LAUNCH PHASE',         minSec: 0,  speedMult: 1.0,  eventInterval: 8.5, combinedChance: 0.15, flareWarning: 1.40 },
+    { level: 2, name: 'ACCELERATION PHASE',   minSec: 30, speedMult: 1.22, eventInterval: 6.8, combinedChance: 0.30, flareWarning: 1.20 },
+    { level: 3, name: 'SOLAR PRESSURE PHASE', minSec: 60, speedMult: 1.42, eventInterval: 5.5, combinedChance: 0.48, flareWarning: 1.05 },
+    { level: 4, name: 'CRITICAL ORBIT PHASE', minSec: 90, speedMult: 1.62, eventInterval: 4.5, combinedChance: 0.65, flareWarning: 0.92 }
+];
 
 export const EXPEDITION_CONFIGS = {
     time_attack_120: {
@@ -72,13 +80,18 @@ export class SpaceExpeditionMode {
 
     reset(modeId = 'time_attack_120') {
         this.cfg = EXPEDITION_CONFIGS[modeId] || EXPEDITION_CONFIGS.time_attack_120;
-        this.phase = 'LAUNCH'; // 'LAUNCH' | 'FLIGHT' | 'ENDED'
+        this.phase = 'LAUNCH'; // 'LAUNCH' | 'FLIGHT' | 'VICTORY' | 'ENDED'
         this.launchTimer = 0;
         this.launchDuration = 2.7;
+        this.victoryTimer = 0;
+        this.victoryDuration = 2.0;
 
         this.elapsed = 0;
         this.remaining = this.cfg.duration;
         this.progress = 0; // 0..100
+        this.stageIndex = 0;
+        this.currentStageName = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[0].name : this.cfg.destination;
+        this.stageBannerTimer = 0;
 
         // Rocket physics (4-way space navigation)
         this.rocket = {
@@ -93,10 +106,14 @@ export class SpaceExpeditionMode {
 
         this.energy = 100;
         this.coinsCollected = 0;
+        this.bonusXp = 0;
+        this.bonusGems = 0;
         this.score = 0;
         this.nearMisses = 0;
         this.shieldTimer = 0;
         this.lastCountdownBeep = 4;
+        if (!this.wormholes) this.wormholes = new WormholeManager();
+        this.wormholes.reset(this.cfg.id);
 
         // Environment & Entities
         this.stars = Array.from({ length: 95 }, (_, i) => ({
@@ -180,10 +197,50 @@ export class SpaceExpeditionMode {
             return;
         }
 
+        // ── 1b. Victory Celebration Glide (NO explosion!) ─────────────────────
+        if (this.phase === 'VICTORY') {
+            this.victoryTimer += dt;
+            this._updateStars(dt, 1.3);
+            this._spawnThrusterFlame(2);
+            this.rocket.y = Math.max(85, this.rocket.y - 125 * dt);
+            this.rocket.tilt *= 0.9;
+            if (this.victoryTimer >= this.victoryDuration) {
+                this.phase = 'ENDED';
+                if (callbacks.onEnd) callbacks.onEnd(true, `Arrived safely at ${this.cfg.destination}!`);
+            }
+            return;
+        }
+
         // ── 2. Active Space Expedition Flight ─────────────────────────────────
+        // Update Wormholes first; pause countdown & hazard updates during cinematic transition
+        const whPull = this.wormholes.update(dt, this.rocket, sound, (def, mgr) => {
+            this._applyWormholeOutcome(def, mgr, sound, particles);
+        }, this.elapsed);
+        if (this.wormholes.isTransitioning()) {
+            return;
+        }
+
         this.elapsed += dt;
         this.remaining = Math.max(0, this.cfg.duration - this.elapsed);
         this.progress = Math.min(100, (this.elapsed / this.cfg.duration) * 100);
+        if (this.stageBannerTimer > 0) this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
+
+        // 120-Second 4-Stage Progressive Difficulty (active gameplay time only)
+        if (this.cfg.id === 'time_attack_120') {
+            let nextIdx = 0;
+            if (this.elapsed >= 90) nextIdx = 3;
+            else if (this.elapsed >= 60) nextIdx = 2;
+            else if (this.elapsed >= 30) nextIdx = 1;
+
+            if (nextIdx !== this.stageIndex) {
+                this.stageIndex = nextIdx;
+                const st = EXPEDITION_STAGES_120[nextIdx];
+                this.currentStageName = st.name;
+                this.stageBannerTimer = 2.6;
+                sound.playLevelUp();
+                this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 96, `STAGE ${st.level}: ${st.name}!`, '#38bdf8'));
+            }
+        }
 
         if (this.shieldTimer > 0) this.shieldTimer = Math.max(0, this.shieldTimer - dt);
 
@@ -195,23 +252,30 @@ export class SpaceExpeditionMode {
             return;
         }
 
-        // Destination reached!
+        // Destination reached! Start Victory Glide instead of automatic burst
         if (this.remaining <= 0) {
-            this.phase = 'ENDED';
+            this.phase = 'VICTORY';
+            this.victoryTimer = 0;
+            this.asteroids = [];
+            this.flares = [];
+            this.activeWind.active = false;
+            this.activeNebula.active = false;
             this.score += 1200 * this.cfg.scoreMult;
-            if (callbacks.onEnd) callbacks.onEnd(true, `Arrived safely at ${this.cfg.destination}!`);
+            sound.playShieldEarned();
             return;
         }
 
         // Score accumulation
         this.score += dt * 120 * this.cfg.scoreMult;
 
-        // Stars scroll speed scales slightly with progress
-        this._updateStars(dt, 1 + (this.progress / 100) * 0.4);
+        // Stars scroll speed scales with 120s stage or progress
+        const stageCfg = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[this.stageIndex] : null;
+        const speedMult = stageCfg ? stageCfg.speedMult : (1 + (this.progress / 100) * 0.35);
+        this._updateStars(dt, speedMult);
         this._spawnThrusterFlame(this.cfg.rocketType === 'interceptor' ? 2 : 1);
 
         // 4-way Spacecraft Movement + Solar Wind force
-        const spd = this.cfg.moveSpeed;
+        const spd = this.cfg.moveSpeed * (stageCfg ? (1 + (stageCfg.speedMult - 1) * 0.35) : 1);
         let ax = 0;
         let ay = 0;
         if (keys.left) ax -= 1;
@@ -224,8 +288,8 @@ export class SpaceExpeditionMode {
             ay *= inv;
         }
 
-        const targetVx = ax * spd + (this.activeWind.active ? this.activeWind.dir * this.activeWind.force : 0);
-        const targetVy = ay * (spd * 0.88);
+        const targetVx = ax * spd + (this.activeWind.active ? this.activeWind.dir * this.activeWind.force : 0) + (whPull.pullVx || 0);
+        const targetVy = ay * (spd * 0.88) + (whPull.pullVy || 0);
 
         const accel = this.cfg.rocketType === 'interceptor' ? 11 : 8.5;
         this.rocket.vx += (targetVx - this.rocket.vx) * Math.min(1, dt * accel);
@@ -328,6 +392,59 @@ export class SpaceExpeditionMode {
         }
     }
 
+    _applyWormholeOutcome(def, mgr, sound, particles) {
+        // Brief emergence invulnerability so the player never dies on exit frame
+        this.shieldTimer = Math.max(this.shieldTimer, 1.35);
+        this.rocket.vx = 0;
+        this.rocket.vy = 0;
+        particles.createExplosion(this.rocket.x, this.rocket.y, def.primary, 24, 1.3);
+
+        if (def.id === 'BLUE') {
+            this.energy = Math.min(100, this.energy + 20);
+            sound.playPowerUp();
+            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 130, 'ENERGY RESTORED +20%', '#38bdf8'));
+        } else if (def.id === 'VIOLET') {
+            mgr.violetCombo++;
+            const mult = 1 + Math.min(4, mgr.violetCombo - 1) * 0.25;
+            const bonus = Math.round(250 * mult);
+            this.score += bonus;
+            sound.playShieldEarned();
+            const label = mgr.violetCombo > 1 ? `COSMIC BONUS +${bonus} (x${mgr.violetCombo})` : 'COSMIC BONUS +250';
+            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 130, label, '#c084fc'));
+        } else if (def.id === 'GOLDEN') {
+            sound.playGem();
+            const pool = ['coins', 'xp', 'capsule', 'gem'];
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            let detail = '+25 RARE COINS!';
+            if (pick === 'coins') {
+                this.coinsCollected += 25;
+                detail = '+25 RARE COSMIC COINS!';
+            } else if (pick === 'xp') {
+                this.bonusXp += 150;
+                detail = '+150 BONUS XP!';
+            } else if (pick === 'capsule') {
+                this.energy = Math.min(100, this.energy + 35);
+                detail = 'ENERGY CAPSULE +35%!';
+            } else {
+                this.bonusGems += 1;
+                detail = '+1 RARE COSMIC GEM!';
+            }
+            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 118, 'RARE COSMIC REWARD DISCOVERED!', '#facc15'));
+            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 142, detail, '#fef08a'));
+        } else if (def.id === 'RED') {
+            // Teleport rocket to center and spawn a dangerous combined hazard wave
+            this.rocket.x = CONFIG.CANVAS_WIDTH / 2;
+            this.rocket.y = CONFIG.CANVAS_HEIGHT - 125;
+            this.asteroids = [];
+            this.flares = [];
+            sound.playImpact();
+            this._triggerSingleEvent('ASTEROID_BELT', sound);
+            this._triggerSingleEvent(this.cfg.rocketType === 'interceptor' ? 'SOLAR_FLARE' : 'SOLAR_WIND', sound);
+            this.activeEventLabel = '⚠ WORMHOLE DANGER ZONE';
+            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 130, 'TELEPORTED TO DANGER ZONE!', '#f43f5e'));
+        }
+    }
+
     _updateEvents(dt, sound) {
         // Active Solar Wind
         if (this.activeWind.active) {
@@ -353,10 +470,14 @@ export class SpaceExpeditionMode {
         }
 
         // Schedule new Environmental Events
+        const stageCfg = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[this.stageIndex] : null;
+        const effectiveInterval = stageCfg ? stageCfg.eventInterval : this.cfg.eventInterval;
+        const effectiveCombined = stageCfg ? stageCfg.combinedChance : this.cfg.combinedChance;
+
         this.eventCooldown -= dt;
         if (this.eventCooldown <= 0) {
-            this.eventCooldown = this.cfg.eventInterval * (0.85 + Math.random() * 0.35);
-            const isCombined = Math.random() < this.cfg.combinedChance;
+            this.eventCooldown = effectiveInterval * (0.85 + Math.random() * 0.35);
+            const isCombined = Math.random() < effectiveCombined;
             if (isCombined) {
                 const combos = [
                     ['SOLAR_WIND', 'ASTEROID_BELT'],
@@ -388,13 +509,15 @@ export class SpaceExpeditionMode {
             this.activeEventLabel = `☀ SOLAR WIND ${this.activeWind.dir > 0 ? '→' : '←'}`;
             this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 110, this.activeEventLabel, '#fbbf24'));
         } else if (type === 'SOLAR_FLARE') {
+            const stageCfg = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[this.stageIndex] : null;
+            const warnTime = stageCfg ? stageCfg.flareWarning : this.cfg.flareWarningTime;
             const count = this.cfg.rocketType === 'interceptor' ? 2 : 1;
             for (let i = 0; i < count; i++) {
                 this.flares.push({
                     x: 90 + Math.random() * (CONFIG.CANVAS_WIDTH - 180),
                     width: this.cfg.rocketType === 'interceptor' ? 92 : 76,
                     state: 'WARN',
-                    timer: this.cfg.flareWarningTime
+                    timer: warnTime
                 });
             }
             this.activeEventLabel = '🔥 SOLAR FLARE';
@@ -411,9 +534,11 @@ export class SpaceExpeditionMode {
             this.activeEventLabel = '🌫 NEBULA STORM';
             this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 110, 'NEBULA STORM — LOW VISIBILITY!', '#e879f9'));
         } else if (type === 'ASTEROID_BELT') {
+            const stageCfg = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[this.stageIndex] : null;
+            const astMult = stageCfg ? stageCfg.speedMult : 1.0;
             const [minC, maxC] = this.cfg.asteroidCount;
             const [minS, maxS] = this.cfg.asteroidSpeed;
-            const count = minC + Math.floor(Math.random() * (maxC - minC + 1));
+            const count = minC + Math.floor(Math.random() * (maxC - minC + 1)) + (stageCfg && stageCfg.level >= 3 ? 2 : 0);
             // Guarantee a navigable gap lane
             const gapX = 110 + Math.random() * (CONFIG.CANVAS_WIDTH - 220);
             for (let i = 0; i < count; i++) {
@@ -425,8 +550,8 @@ export class SpaceExpeditionMode {
                 this.asteroids.push({
                     x,
                     y: -30 - Math.random() * 160,
-                    vx: (Math.random() - 0.5) * 65,
-                    vy: minS + Math.random() * (maxS - minS),
+                    vx: (Math.random() - 0.5) * 65 * astMult,
+                    vy: (minS + Math.random() * (maxS - minS)) * astMult,
                     r,
                     rot: Math.random() * Math.PI * 2,
                     vRot: (Math.random() - 0.5) * 3.5
@@ -633,7 +758,7 @@ export class SpaceExpeditionMode {
             ctx.restore();
         }
 
-        // 9. Thruster Particles & Player Rocket
+        // 9. Thruster Particles & Player Rocket & Cosmic Wormholes
         for (const p of this.thrusterParticles) {
             ctx.save();
             ctx.globalAlpha = Math.max(0, p.alpha);
@@ -645,6 +770,7 @@ export class SpaceExpeditionMode {
         }
 
         this._drawRocket(ctx, perfMode);
+        this.wormholes.draw(ctx, perfMode);
 
         // 10. Nebula Storm Fog Overlay (reduces visibility dynamically)
         if (this.activeNebula.alpha > 0.01) {
@@ -661,7 +787,7 @@ export class SpaceExpeditionMode {
             ctx.restore();
         }
 
-        // 11. Launch Countdown Overlay Text
+        // 11. Launch Countdown OR Victory Overlay Text
         if (this.phase === 'LAUNCH') {
             ctx.save();
             ctx.textAlign = 'center';
@@ -672,6 +798,16 @@ export class SpaceExpeditionMode {
             ctx.font = '700 12px Orbitron, sans-serif';
             ctx.fillStyle = this.cfg.accent;
             ctx.fillText(`${this.cfg.rocketName.toUpperCase()} → ${this.cfg.destination}`, W / 2, H / 2 - 12);
+            ctx.restore();
+        } else if (this.phase === 'VICTORY') {
+            ctx.save();
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#34d399';
+            ctx.font = '900 28px Orbitron, sans-serif';
+            ctx.fillText('MISSION SURVIVED', W / 2, H / 2 - 22);
+            ctx.fillStyle = '#fef08a';
+            ctx.font = '700 15px Orbitron, sans-serif';
+            ctx.fillText(`${this.cfg.duration} SECONDS COMPLETED!`, W / 2, H / 2 + 8);
             ctx.restore();
         }
 

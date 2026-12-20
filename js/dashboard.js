@@ -21,6 +21,7 @@ import { getArtifactForWorld } from './artifacts.js';
 import { generateFriendCode } from './social.js';
 import { getTodaySeedKey } from './seed.js';
 import { resetTutorial } from './tutorial.js';
+import { loadSettings, saveSettings } from './settings.js';
 import { attachAmbientSpace } from './ambientSpace.js';
 import { initMissionShell, updateMissionShellData, navigateTo, showResultView, updateResultSaveState } from './missionShell.js';
 
@@ -459,6 +460,21 @@ function _build() {
                     </div>
                     <button id="ta-modal-close" class="secondary-btn lb-refresh-btn" type="button">Back</button>
                 </div>
+
+                <!-- Navigation Style Preference -->
+                <div class="nav-style-box glass-panel">
+                    <div class="nav-style-heading">CHOOSE YOUR NAVIGATION STYLE</div>
+                    <div class="nav-style-options">
+                        <button id="nav-opt-arrows" class="nav-opt-card" data-nav="arrows" type="button">
+                            <span class="nav-opt-title">ARROW KEYS</span>
+                            <span class="nav-opt-keys">↑ ↓ ← →</span>
+                        </button>
+                        <button id="nav-opt-wasd" class="nav-opt-card" data-nav="wasd" type="button">
+                            <span class="nav-opt-title">WASD</span>
+                            <span class="nav-opt-keys">W A S D</span>
+                        </button>
+                    </div>
+                </div>
                 <div class="ta-mission-grid">
                     <!-- FIRST CARD: 120 SECONDS MODERATE -->
                     <div class="ta-mission-card ta-card-moderate glass-panel">
@@ -754,6 +770,24 @@ function _bindDashEvents() {
     const onPerfFilterChange = () => _loadGameWiseStats();
     document.getElementById('perf-mode-select')?.addEventListener('change', onPerfFilterChange);
     document.getElementById('perf-world-select')?.addEventListener('change', onPerfFilterChange);
+
+    const syncNavStyleUI = () => {
+        const cur = loadSettings().navStyle || 'arrows';
+        document.getElementById('nav-opt-arrows')?.classList.toggle('selected', cur === 'arrows');
+        document.getElementById('nav-opt-wasd')?.classList.toggle('selected', cur === 'wasd');
+        const pauseSel = document.getElementById('set-nav-style');
+        if (pauseSel) pauseSel.value = cur;
+    };
+    syncNavStyleUI();
+
+    ['nav-opt-arrows', 'nav-opt-wasd'].forEach(id => {
+        document.getElementById(id)?.addEventListener('click', (e) => {
+            const style = e.currentTarget?.dataset?.nav === 'wasd' ? 'wasd' : 'arrows';
+            const cur = loadSettings();
+            saveSettings({ ...cur, navStyle: style });
+            syncNavStyleUI();
+        });
+    });
 
     document.getElementById('ta-play-120')?.addEventListener('click', () => {
         _selectedMode = 'time_attack_120';
