@@ -1426,6 +1426,9 @@ export class GameEngine {
             // PB Ghost disabled during gameplay per user request
             const shieldActive = (this.state === GAME_STATE.PLAYING) && this.energy.shieldActive;
             this.player.draw(this.ctx, this.energy, shieldActive, this.activeSkinId);
+            if (this.state === GAME_STATE.PLAYING && this.activeMode.id === 'challenge') {
+                this.dragons.drawPlayerShield(this.ctx, this.player);
+            }
         }
 
         this.ctx.restore();

@@ -242,13 +242,57 @@ export async function syncTimeAttackEntry(uid, modeId, data = {}) {
  */
 export async function fetchTimeAttackLeaderboard(modeId = 'time_attack_120', topN = 20) {
     const validMode = modeId === 'time_attack_60' ? 'time_attack_60' : 'time_attack_120';
-    const q = query(
-        leaderboardCol('time_attack'),
-        where('modeId', '==', validMode),
-        limit(Math.max(topN, 60))
-    );
-    const snap = await getDocs(q);
-    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    const byUid = new Map();
+    const consider = (entry) => {
+        if (!entry || !entry.uid) return;
+        const prev = byUid.get(entry.uid);
+        if (
+            !prev ||
+            (entry.bestScore || 0) > (prev.bestScore || 0) ||
+            ((entry.bestScore || 0) === (prev.bestScore || 0) && (entry.coinsCollected || 0) > (prev.coinsCollected || 0))
+        ) {
+            byUid.set(entry.uid, entry);
+        }
+    };
+
+    try {
+        const q = query(
+            leaderboardCol('time_attack'),
+            where('modeId', '==', validMode),
+            limit(Math.max(topN, 60))
+        );
+        const snap = await getDocs(q);
+        snap.docs.forEach(d => consider({ id: d.id, ...d.data() }));
+    } catch (err) {
+        console.warn('[DB] leaderboard_time_attack read skipped:', err.message);
+    }
+
+    // Also merge from publicProfiles so live rankings update even if firestore.rules lag behind
+    try {
+        const pSnap = await getDocs(query(publicProfilesCol(), limit(100)));
+        const is60 = validMode === 'time_attack_60';
+        pSnap.docs.forEach(d => {
+            const p = d.data();
+            const best = is60 ? p.ta60BestScore : p.ta120BestScore;
+            if (typeof best === 'number' && best > 0) {
+                consider({
+                    id: d.id,
+                    uid: p.uid || d.id,
+                    displayName: p.displayName || 'Space Traveller',
+                    photoURL: p.photoURL || '',
+                    bestScore: best,
+                    coinsCollected: (is60 ? p.ta60Coins : p.ta120Coins) || 0,
+                    completionStatus: (is60 ? p.ta60Status : p.ta120Status) || 'failed',
+                    highestStage: (is60 ? p.ta60Stage : p.ta120Stage) || 1,
+                    modeId: validMode
+                });
+            }
+        });
+    } catch (err) {
+        console.warn('[DB] publicProfiles TA merge skipped:', err.message);
+    }
+
+    const rows = Array.from(byUid.values());
     rows.sort((a, b) => {
         if ((b.bestScore || 0) !== (a.bestScore || 0)) {
             return (b.bestScore || 0) - (a.bestScore || 0);
@@ -272,12 +316,56 @@ export async function fetchTimeAttackLeaderboard(modeId = 'time_attack_120', top
  */
 export async function fetchLeaderboard(topN = 20, modeKey = 'classic') {
     if (modeKey === 'challenge') {
-        const q = query(leaderboardCol('challenge'), limit(Math.max(topN, 60)));
-        const snap = await getDocs(q);
-        // Only return coin-ranked Challenge entries (never show legacy score-only rows as coins)
-        const rows = snap.docs
-            .map(d => ({ id: d.id, ...d.data() }))
-            .filter(r => r.rankingMetric === 'coins' && typeof r.bestCoins === 'number');
+        const byUid = new Map();
+        const consider = (entry) => {
+            if (!entry || !entry.uid || typeof entry.bestCoins !== 'number') return;
+            const prev = byUid.get(entry.uid);
+            if (
+                !prev ||
+                (entry.bestCoins || 0) > (prev.bestCoins || 0) ||
+                ((entry.bestCoins || 0) === (prev.bestCoins || 0) && (entry.highestStage || 1) > (prev.highestStage || 1)) ||
+                ((entry.bestCoins || 0) === (prev.bestCoins || 0) && (entry.highestStage || 1) === (prev.highestStage || 1) && (entry.bestScore || 0) > (prev.bestScore || 0))
+            ) {
+                byUid.set(entry.uid, entry);
+            }
+        };
+
+        try {
+            const q = query(leaderboardCol('challenge'), limit(Math.max(topN, 60)));
+            const snap = await getDocs(q);
+            snap.docs.forEach(d => {
+                const row = d.data();
+                if (row.rankingMetric === 'coins' && typeof row.bestCoins === 'number') {
+                    consider({ id: d.id, ...row });
+                }
+            });
+        } catch (err) {
+            console.warn('[DB] leaderboard_challenge read skipped:', err.message);
+        }
+
+        // Also merge from publicProfiles so coin-based Challenge rankings work immediately
+        try {
+            const pSnap = await getDocs(query(publicProfilesCol(), limit(100)));
+            pSnap.docs.forEach(d => {
+                const p = d.data();
+                if (typeof p.challengeBestCoins === 'number') {
+                    consider({
+                        id: d.id,
+                        uid: p.uid || d.id,
+                        displayName: p.displayName || 'Space Traveller',
+                        photoURL: p.photoURL || '',
+                        bestCoins: p.challengeBestCoins,
+                        highestStage: p.challengeBestStage || 1,
+                        bestScore: p.challengeBestScore || 0,
+                        rankingMetric: 'coins'
+                    });
+                }
+            });
+        } catch (err) {
+            console.warn('[DB] publicProfiles challenge merge skipped:', err.message);
+        }
+
+        const rows = Array.from(byUid.values());
         rows.sort((a, b) => {
             if ((b.bestCoins || 0) !== (a.bestCoins || 0)) {
                 return (b.bestCoins || 0) - (a.bestCoins || 0);
@@ -711,7 +799,11 @@ export async function saveGameRun(uid, runData) {
         if (latestProfileSnap.exists()) {
             await syncPublicProfile(uid, latestProfileSnap.data(), {
                 gameId: regCfg.gameId,
+                mode,
                 score: roundedScore,
+                coinsCollected: roundedCoins,
+                highestStage: highestStageReached,
+                completionStatus: validated.completionStatus,
                 xpEarned,
                 performanceRating: validated.performanceRating
             });
@@ -848,7 +940,7 @@ export async function syncPublicProfile(uid, profile = {}, latestGameScore = nul
             }
         }
 
-        await setDoc(pubRef, {
+        const updatePayload = {
             uid,
             displayName: (profile.displayName || 'Space Traveller').slice(0, 32),
             photoURL: profile.photoURL || '',
@@ -864,7 +956,47 @@ export async function syncPublicProfile(uid, profile = {}, latestGameScore = nul
             gameScores: prevScores,
             lastActiveAt: serverTimestamp(),
             updatedAt: serverTimestamp()
-        }, { merge: true });
+        };
+
+        // Store Challenge coin-based & Time Attack 120s/60s separate bests on publicProfiles
+        // (already allowed by live firestore.rules, no email stored)
+        if (latestGameScore?.mode === 'challenge') {
+            const runCoins = Math.max(0, Math.floor(latestGameScore.coinsCollected || 0));
+            const runStage = Math.max(1, Math.floor(latestGameScore.highestStage || 1));
+            const runScore = Math.max(0, Math.floor(latestGameScore.score || 0));
+            const hasPrev = typeof existing.challengeBestCoins === 'number';
+            const prevCoins = hasPrev ? existing.challengeBestCoins : -1;
+            const prevStage = existing.challengeBestStage || 0;
+            const prevScore = existing.challengeBestScore || 0;
+            if (
+                !hasPrev ||
+                runCoins > prevCoins ||
+                (runCoins === prevCoins && runStage > prevStage) ||
+                (runCoins === prevCoins && runStage === prevStage && runScore > prevScore)
+            ) {
+                updatePayload.challengeBestCoins = runCoins;
+                updatePayload.challengeBestStage = runStage;
+                updatePayload.challengeBestScore = runScore;
+            }
+        } else if (latestGameScore?.mode === 'time_attack_120') {
+            const runScore = Math.max(0, Math.floor(latestGameScore.score || 0));
+            if (runScore >= (existing.ta120BestScore || 0)) {
+                updatePayload.ta120BestScore = runScore;
+                updatePayload.ta120Coins = Math.max(0, Math.floor(latestGameScore.coinsCollected || 0));
+                updatePayload.ta120Status = latestGameScore.completionStatus === 'completed' ? 'completed' : 'failed';
+                updatePayload.ta120Stage = Math.max(1, Math.floor(latestGameScore.highestStage || 1));
+            }
+        } else if (latestGameScore?.mode === 'time_attack_60') {
+            const runScore = Math.max(0, Math.floor(latestGameScore.score || 0));
+            if (runScore >= (existing.ta60BestScore || 0)) {
+                updatePayload.ta60BestScore = runScore;
+                updatePayload.ta60Coins = Math.max(0, Math.floor(latestGameScore.coinsCollected || 0));
+                updatePayload.ta60Status = latestGameScore.completionStatus === 'completed' ? 'completed' : 'failed';
+                updatePayload.ta60Stage = Math.max(1, Math.floor(latestGameScore.highestStage || 1));
+            }
+        }
+
+        await setDoc(pubRef, updatePayload, { merge: true });
     } catch (err) {
         console.warn('[DB] syncPublicProfile failed (non-fatal):', err.message);
     }
