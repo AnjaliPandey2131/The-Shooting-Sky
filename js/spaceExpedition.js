@@ -402,7 +402,13 @@ export class SpaceExpeditionMode {
         if (def.id === 'BLUE') {
             this.energy = Math.min(100, this.energy + 20);
             sound.playPowerUp();
-            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 130, 'ENERGY RESTORED +20%', '#38bdf8'));
+            mgr.showOutcomePopup({
+                badge: 'BLUE ENERGY WORMHOLE',
+                title: 'ENERGY RESTORED +20%',
+                subtitle: 'Your spacecraft absorbed cyan plasma energy!',
+                color: '#38bdf8',
+                accent: '#e0f2fe'
+            });
         } else if (def.id === 'VIOLET') {
             mgr.violetCombo++;
             const mult = 1 + Math.min(4, mgr.violetCombo - 1) * 0.25;
@@ -410,27 +416,38 @@ export class SpaceExpeditionMode {
             this.score += bonus;
             sound.playShieldEarned();
             const label = mgr.violetCombo > 1 ? `COSMIC BONUS +${bonus} (x${mgr.violetCombo})` : 'COSMIC BONUS +250';
-            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 130, label, '#c084fc'));
+            mgr.showOutcomePopup({
+                badge: 'VIOLET BONUS WORMHOLE',
+                title: label,
+                subtitle: 'Bonus points added to your expedition score!',
+                color: '#c084fc',
+                accent: '#f5d0fe'
+            });
         } else if (def.id === 'GOLDEN') {
             sound.playGem();
             const pool = ['coins', 'xp', 'capsule', 'gem'];
             const pick = pool[Math.floor(Math.random() * pool.length)];
-            let detail = '+25 RARE COINS!';
+            let detail = '+25 Rare Cosmic Coins awarded!';
             if (pick === 'coins') {
                 this.coinsCollected += 25;
-                detail = '+25 RARE COSMIC COINS!';
+                detail = '+25 Rare Cosmic Coins awarded!';
             } else if (pick === 'xp') {
                 this.bonusXp += 150;
-                detail = '+150 BONUS XP!';
+                detail = '+150 Bonus XP added to your profile!';
             } else if (pick === 'capsule') {
                 this.energy = Math.min(100, this.energy + 35);
-                detail = 'ENERGY CAPSULE +35%!';
+                detail = 'Energy Capsule restored +35% Energy!';
             } else {
                 this.bonusGems += 1;
-                detail = '+1 RARE COSMIC GEM!';
+                detail = '+1 Rare Cosmic Gem collected!';
             }
-            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 118, 'RARE COSMIC REWARD DISCOVERED!', '#facc15'));
-            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 142, detail, '#fef08a'));
+            mgr.showOutcomePopup({
+                badge: 'GOLDEN RARE WORMHOLE',
+                title: 'RARE COSMIC REWARD!',
+                subtitle: detail,
+                color: '#facc15',
+                accent: '#fef9c3'
+            });
         } else if (def.id === 'RED') {
             // Teleport rocket to center and spawn a dangerous combined hazard wave
             this.rocket.x = CONFIG.CANVAS_WIDTH / 2;
@@ -441,7 +458,13 @@ export class SpaceExpeditionMode {
             this._triggerSingleEvent('ASTEROID_BELT', sound);
             this._triggerSingleEvent(this.cfg.rocketType === 'interceptor' ? 'SOLAR_FLARE' : 'SOLAR_WIND', sound);
             this.activeEventLabel = '⚠ WORMHOLE DANGER ZONE';
-            this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 130, 'TELEPORTED TO DANGER ZONE!', '#f43f5e'));
+            mgr.showOutcomePopup({
+                badge: 'RED UNSTABLE WORMHOLE',
+                title: 'TELEPORTED TO DANGER ZONE!',
+                subtitle: 'Unstable vortex pulled you into hazards — SURVIVE!',
+                color: '#f43f5e',
+                accent: '#fecdd3'
+            });
         }
     }
 

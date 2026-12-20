@@ -64,6 +64,8 @@ export class WormholeManager {
         this.spawnedTypes = [];
         this.violetCombo = 0;
         this.transition = null; // { portal, stage, timer, duration, rewardApplied, tunnelStars }
+        this.outcomePopup = null; // { badge, title, subtitle, color, accent, timer, duration }
+        this.pullActiveDef = null;
         this.floatingTexts = [];
 
         if (this.isHard) {
@@ -106,7 +108,26 @@ export class WormholeManager {
         };
     }
 
+    showOutcomePopup({ badge, title, subtitle, color, accent, duration = 3.2 }) {
+        this.outcomePopup = {
+            badge,
+            title,
+            subtitle,
+            color: color || '#38bdf8',
+            accent: accent || '#e0f2fe',
+            timer: duration,
+            duration
+        };
+    }
+
     update(dt, rocket, sound, onPortalOutcome, activeTime = 0) {
+        if (this.outcomePopup) {
+            this.outcomePopup.timer -= dt;
+            if (this.outcomePopup.timer <= 0) {
+                this.outcomePopup = null;
+            }
+        }
+        this.pullActiveDef = null;
         for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
             this.floatingTexts[i].update(dt);
             if (!this.floatingTexts[i].alive) this.floatingTexts.splice(i, 1);
@@ -221,12 +242,13 @@ export class WormholeManager {
             }
 
             if (inInfluence && dist > 1) {
+                this.pullActiveDef = p.def;
                 if (p.def.id === 'RED' && !p.warnedApproach) {
                     p.warnedApproach = true;
-                    this.floatingTexts.push(new FloatingText(p.x, Math.max(55, p.y - p.radius - 14), '⚠ DANGER: PULL DETECTED!', '#fda4af'));
+                    this.floatingTexts.push(new FloatingText(p.x, Math.max(60, p.y - p.radius - 16), '⚠ GRAVITY PULL! STEER AWAY!', '#fda4af'));
                 }
                 const strength = (1 - dist / p.influenceRadius);
-                const force = p.pullForce * (0.45 + strength * 0.85);
+                const force = p.pullForce * (0.55 + strength * 0.95);
                 pullVx += (dx / dist) * force;
                 pullVy += (dy / dist) * force;
             }
@@ -247,13 +269,13 @@ export class WormholeManager {
         const def = WORMHOLE_TYPES[typeId] || WORMHOLE_TYPES.RED;
         const warningDuration = typeId === 'RED' ? (this.isHard ? 1.0 : 1.4) : 0.8;
 
-        // Pick a clearly visible position on screen, away from the rocket's current spot
+        // Pick a dramatic, clearly visible position spanning 1/3 - 1/2 of the screen
         let x = CONFIG.CANVAS_WIDTH / 2;
-        let y = 180;
+        let y = 215;
         for (let attempt = 0; attempt < 8; attempt++) {
-            const cx = 135 + Math.random() * (CONFIG.CANVAS_WIDTH - 270);
-            const cy = 125 + Math.random() * (CONFIG.CANVAS_HEIGHT - 285);
-            if (!rocket || Math.hypot(cx - rocket.x, cy - rocket.y) >= 95) {
+            const cx = 200 + Math.random() * (CONFIG.CANVAS_WIDTH - 400);
+            const cy = 175 + Math.random() * (CONFIG.CANVAS_HEIGHT - 365);
+            if (!rocket || Math.hypot(cx - rocket.x, cy - rocket.y) >= 135) {
                 x = cx;
                 y = cy;
                 break;
@@ -264,24 +286,24 @@ export class WormholeManager {
             def,
             x,
             y,
-            vy: (Math.random() < 0.5 ? 1 : -1) * 18,
-            radius: typeId === 'GOLDEN' ? 40 : 44,
-            entryRadius: 29,
-            influenceRadius: typeId === 'RED' ? (this.isHard ? 190 : 165) : 145,
-            pullForce: typeId === 'RED' ? (this.isHard ? 185 : 135) : 95,
-            baseRotSpeed: typeId === 'RED' ? 2.6 : 1.7,
+            vy: (Math.random() < 0.5 ? 1 : -1) * 14,
+            radius: typeId === 'GOLDEN' ? 90 : 96,
+            entryRadius: 52,
+            influenceRadius: typeId === 'RED' ? (this.isHard ? 440 : 390) : 360,
+            pullForce: typeId === 'RED' ? (this.isHard ? 215 : 175) : 125,
+            baseRotSpeed: typeId === 'RED' ? 2.8 : 1.85,
             rot: 0,
             age: 0,
             warningDuration,
             warningTimer: warningDuration,
-            lifetime: this.isHard ? 13.0 : 18.0,
+            lifetime: this.isHard ? 14.0 : 19.0,
             scale: 1,
             consumed: false,
             warnedApproach: false,
-            particles: Array.from({ length: 18 }, () => ({
-                r: 12 + Math.random() * 64,
+            particles: Array.from({ length: 36 }, () => ({
+                r: 22 + Math.random() * 145,
                 ang: Math.random() * Math.PI * 2,
-                size: 1.5 + Math.random() * 2.2
+                size: 1.8 + Math.random() * 2.8
             }))
         };
 
@@ -327,6 +349,72 @@ export class WormholeManager {
         if (this.transition) {
             this._drawTransition(ctx, this.transition, perfMode);
         }
+
+        // Draw gravity pull active indicator pill at bottom-above-energy
+        if (this.pullActiveDef && !this.transition && !this.outcomePopup) {
+            const d = this.pullActiveDef;
+            ctx.save();
+            const pw = 290;
+            const ph = 26;
+            const px = (CONFIG.CANVAS_WIDTH - pw) / 2;
+            const py = CONFIG.CANVAS_HEIGHT - 96;
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+            ctx.strokeStyle = d.primary;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(px, py, pw, ph, 999);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = d.accent;
+            ctx.font = 'bold 10px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(
+                d.id === 'RED' ? '⚠ RED VORTEX PULL — STEER AWAY!' : `✦ ${d.id} PORTAL PULL ACTIVE`,
+                CONFIG.CANVAS_WIDTH / 2,
+                py + ph / 2
+            );
+            ctx.restore();
+        }
+
+        // Draw prominent Outcome Pop-Up Card so player clearly knows what happened
+        if (this.outcomePopup) {
+            this._drawOutcomePopup(ctx, this.outcomePopup);
+        }
+    }
+
+    _drawOutcomePopup(ctx, pop) {
+        const W = CONFIG.CANVAS_WIDTH;
+        const H = CONFIG.CANVAS_HEIGHT;
+        const fade = pop.timer < 0.45 ? Math.max(0, pop.timer / 0.45) : 1;
+        const cardW = Math.min(460, W - 40);
+        const cardH = 104;
+        const x = (W - cardW) / 2;
+        const y = H * 0.34 - cardH / 2;
+
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.fillStyle = 'rgba(8, 12, 28, 0.90)';
+        ctx.strokeStyle = pop.color;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.roundRect(x, y, cardW, cardH, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = pop.color;
+        ctx.font = 'bold 10px Orbitron, sans-serif';
+        ctx.fillText(pop.badge, W / 2, y + 24);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = '900 18px Orbitron, sans-serif';
+        ctx.fillText(pop.title, W / 2, y + 54);
+
+        ctx.fillStyle = pop.accent;
+        ctx.font = '600 12px Outfit, sans-serif';
+        ctx.fillText(pop.subtitle, W / 2, y + 80);
+        ctx.restore();
     }
 
     _drawPortal(ctx, p, perfMode) {
@@ -355,64 +443,77 @@ export class WormholeManager {
 
         ctx.scale(p.scale, p.scale);
 
-        // Subtle gravitational distortion influence ring
-        ctx.globalAlpha = 0.14;
+        // Subtle gravitational distortion influence rings
+        ctx.globalAlpha = 0.22;
         ctx.strokeStyle = def.primary;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([10, 8]);
         ctx.beginPath();
         ctx.arc(0, 0, p.influenceRadius, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 0.10;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.influenceRadius * 0.68, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.globalAlpha = 1;
 
-        // Outer nebula glow
-        const outerGrad = ctx.createRadialGradient(0, 0, p.radius * 0.25, 0, 0, p.radius * 1.65);
+        // Outer nebula glow (huge 1/3 - 1/2 screen visual presence)
+        const outerGrad = ctx.createRadialGradient(0, 0, p.radius * 0.2, 0, 0, p.radius * 1.9);
         outerGrad.addColorStop(0, def.core);
-        outerGrad.addColorStop(0.55, `${def.secondary}55`);
+        outerGrad.addColorStop(0.45, `${def.secondary}77`);
+        outerGrad.addColorStop(0.75, `${def.primary}28`);
         outerGrad.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = outerGrad;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.65, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius * 1.9, 0, Math.PI * 2);
         ctx.fill();
 
-        // Swirling particles moving toward center
+        // Swirling speed-streak particles moving toward center
         for (const pt of p.particles) {
-            ctx.fillStyle = def.accent;
-            ctx.globalAlpha = 0.78;
+            const x1 = Math.cos(pt.ang) * pt.r;
+            const y1 = Math.sin(pt.ang) * pt.r;
+            const x2 = Math.cos(pt.ang + 0.16) * (pt.r + 12);
+            const y2 = Math.sin(pt.ang + 0.16) * (pt.r + 12);
+            ctx.strokeStyle = def.accent;
+            ctx.lineWidth = pt.size * 0.85;
+            ctx.globalAlpha = 0.72;
             ctx.beginPath();
-            ctx.arc(Math.cos(pt.ang) * pt.r, Math.sin(pt.ang) * pt.r, pt.size, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
         }
         ctx.globalAlpha = 1;
 
-        // Rotating vortex rings (inspired by reference images)
+        // Rotating concentric vortex rings (inspired by reference images)
         if (!perfMode) {
             ctx.shadowColor = def.primary;
-            ctx.shadowBlur = 16;
+            ctx.shadowBlur = 24;
         }
 
-        for (let ring = 0; ring < 3; ring++) {
+        for (let ring = 0; ring < 6; ring++) {
             ctx.save();
-            ctx.rotate(p.rot * (ring % 2 === 0 ? 1 : -1.3) + ring);
-            ctx.strokeStyle = ring === 0 ? def.accent : (ring === 1 ? def.primary : def.secondary);
-            ctx.lineWidth = 3 - ring * 0.6;
-            const rx = p.radius * (1 - ring * 0.18);
-            const ry = def.id === 'RED' ? rx * 0.78 : rx * (0.88 + ring * 0.04);
+            ctx.rotate(p.rot * (ring % 2 === 0 ? 1 : -1.25) + ring * 0.9);
+            ctx.strokeStyle = ring % 3 === 0 ? def.accent : (ring % 3 === 1 ? def.primary : def.secondary);
+            ctx.lineWidth = Math.max(1.4, 4.2 - ring * 0.45);
+            const rx = p.radius * (1.22 - ring * 0.13);
+            const ry = def.id === 'RED' ? rx * 0.78 : rx * (0.86 + ring * 0.02);
             ctx.beginPath();
-            ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 1.72);
+            ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 1.74);
             ctx.stroke();
             ctx.restore();
         }
 
-        // Red Unstable electrical discharges
+        // Red Unstable electrical lightning discharges around outer rim
         if (def.id === 'RED') {
             ctx.strokeStyle = '#fda4af';
-            ctx.lineWidth = 1.6;
-            for (let b = 0; b < 4; b++) {
-                const a = p.rot * 2 + (b * Math.PI) / 2;
+            ctx.lineWidth = 2.1;
+            for (let b = 0; b < 8; b++) {
+                const a = p.rot * 2.2 + (b * Math.PI) / 4;
                 ctx.beginPath();
-                ctx.moveTo(Math.cos(a) * p.radius * 0.7, Math.sin(a) * p.radius * 0.7);
-                ctx.lineTo(Math.cos(a + 0.15) * p.radius * 1.12, Math.sin(a + 0.15) * p.radius * 1.12);
-                ctx.lineTo(Math.cos(a - 0.1) * p.radius * 1.42, Math.sin(a - 0.1) * p.radius * 1.42);
+                ctx.moveTo(Math.cos(a) * p.radius * 0.65, Math.sin(a) * p.radius * 0.65);
+                ctx.lineTo(Math.cos(a + 0.18) * p.radius * 1.08, Math.sin(a + 0.18) * p.radius * 1.08);
+                ctx.lineTo(Math.cos(a - 0.12) * p.radius * 1.48, Math.sin(a - 0.12) * p.radius * 1.48);
                 ctx.stroke();
             }
         }
