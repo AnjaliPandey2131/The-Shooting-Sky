@@ -98,8 +98,10 @@ export class Coin {
         }
 
         ctx.globalAlpha = this.collectAlpha;
-        ctx.shadowColor = '#FFD700';
-        ctx.shadowBlur = 12 + glow * 10;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = '#FFD700';
+            ctx.shadowBlur = 12 + glow * 10;
+        }
 
         const scale = this.collected ? this.collectScale : 1;
         ctx.translate(this.x, bobY);

@@ -106,8 +106,10 @@ export class PlatformSegment {
         // Glowing Top Surface Rail
         ctx.strokeStyle = this.state === SEGMENT_STATE.WARNING ? '#ff2a5f' : '#00f0ff';
         ctx.lineWidth = 3;
-        ctx.shadowColor = ctx.strokeStyle;
-        ctx.shadowBlur = 8;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = ctx.strokeStyle;
+            ctx.shadowBlur = 8;
+        }
         ctx.beginPath();
         ctx.moveTo(drawX, this.y);
         ctx.lineTo(drawX + this.width, this.y);

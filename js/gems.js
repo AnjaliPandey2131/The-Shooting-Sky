@@ -50,8 +50,10 @@ class Gem {
         ctx.translate(this.x, this.y);
 
         // Sparkling aura
-        ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 18 + Math.sin(this.age * 6) * 5;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 18 + Math.sin(this.age * 6) * 5;
+        }
 
         // Diamond shape
         const grad = ctx.createLinearGradient(-r, -r, r, r);

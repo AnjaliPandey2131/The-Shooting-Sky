@@ -75,14 +75,23 @@ export class WormholeManager {
                 { time: 32.0, typeId: 'RED', spawned: false }
             ];
         } else {
-            // 120s Moderate Mode: Exactly ONE mandatory RED + ONE random [BLUE | VIOLET | GOLDEN]
+            // 120s Moderate Mode: Exactly THREE wormholes (1 mandatory RED + 2 distinct random non-red)
             const rewardPool = ['BLUE', 'VIOLET', 'GOLDEN'];
-            const extraType = rewardPool[Math.floor(Math.random() * rewardPool.length)];
-            const redFirst = Math.random() < 0.5;
-            this.schedule = [
-                { time: 16.0, typeId: redFirst ? 'RED' : extraType, spawned: false },
-                { time: 62.0, typeId: redFirst ? extraType : 'RED', spawned: false }
-            ];
+            for (let i = rewardPool.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [rewardPool[i], rewardPool[j]] = [rewardPool[j], rewardPool[i]];
+            }
+            const runTypes = ['RED', rewardPool[0], rewardPool[1]];
+            for (let i = runTypes.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [runTypes[i], runTypes[j]] = [runTypes[j], runTypes[i]];
+            }
+            const spawnTimes = [14.0, 48.0, 82.0];
+            this.schedule = spawnTimes.map((time, idx) => ({
+                time,
+                typeId: runTypes[idx],
+                spawned: false
+            }));
         }
     }
 
@@ -94,7 +103,7 @@ export class WormholeManager {
         if (this.isHard) {
             return `RED PORTALS: ${this.enteredCount}/2`;
         }
-        return `PORTAL DISCOVERY: ${this.enteredCount}/2`;
+        return `PORTAL DISCOVERY: ${this.enteredCount}/3`;
     }
 
     getDebugDiagnostics() {
@@ -243,14 +252,27 @@ export class WormholeManager {
 
             if (inInfluence && dist > 1) {
                 this.pullActiveDef = p.def;
-                if (p.def.id === 'RED' && !p.warnedApproach) {
-                    p.warnedApproach = true;
-                    this.floatingTexts.push(new FloatingText(p.x, Math.max(60, p.y - p.radius - 16), '⚠ GRAVITY PULL! STEER AWAY!', '#fda4af'));
-                }
                 const strength = (1 - dist / p.influenceRadius);
-                const force = p.pullForce * (0.55 + strength * 0.95);
-                pullVx += (dx / dist) * force;
-                pullVy += (dy / dist) * force;
+                if (p.def.id === 'RED') {
+                    p.pullIntensity = Math.min(1, p.pullIntensity + dt * 3.5);
+                    p.tetherTarget = { x: rocket.x, y: rocket.y, strength };
+                    if (!p.warnedApproach) {
+                        p.warnedApproach = true;
+                        this.floatingTexts.push(new FloatingText(p.x, Math.max(62, p.y - p.radius - 42), 'DANGER — GRAVITATIONAL ANOMALY', '#fda4af'));
+                    }
+                    // Smooth quadratic ease: noticeable at edge, progressively harder near core, always escapable
+                    const curve = 0.28 + strength * strength * 1.05;
+                    const force = p.pullForce * curve;
+                    pullVx += (dx / dist) * force;
+                    pullVy += (dy / dist) * force;
+                } else {
+                    const force = p.pullForce * (0.55 + strength * 0.95);
+                    pullVx += (dx / dist) * force;
+                    pullVy += (dy / dist) * force;
+                }
+            } else if (p.def.id === 'RED') {
+                p.pullIntensity = Math.max(0, (p.pullIntensity || 0) - dt * 4.0);
+                p.tetherTarget = null;
             }
 
             // Entry check (cannot enter once collapsing or already consumed)
@@ -290,8 +312,10 @@ export class WormholeManager {
             radius: typeId === 'GOLDEN' ? 90 : 96,
             entryRadius: 52,
             influenceRadius: typeId === 'RED' ? (this.isHard ? 440 : 390) : 360,
-            pullForce: typeId === 'RED' ? (this.isHard ? 215 : 175) : 125,
-            baseRotSpeed: typeId === 'RED' ? 2.8 : 1.85,
+            pullForce: typeId === 'RED' ? (this.isHard ? 225 : 170) : 125,
+            baseRotSpeed: typeId === 'RED' ? (this.isHard ? 3.2 : 2.3) : 1.85,
+            pullIntensity: 0,
+            tetherTarget: null,
             rot: 0,
             age: 0,
             warningDuration,
@@ -486,7 +510,7 @@ export class WormholeManager {
         ctx.globalAlpha = 1;
 
         // Rotating concentric vortex rings (inspired by reference images)
-        if (!perfMode) {
+        if (!perfMode && !window.__ssLowPerf) {
             ctx.shadowColor = def.primary;
             ctx.shadowBlur = 24;
         }
@@ -504,17 +528,98 @@ export class WormholeManager {
             ctx.restore();
         }
 
-        // Red Unstable electrical lightning discharges around outer rim
+        // Red Unstable: Circular Danger Containment Chain + Electrical Discharges + Gravity Tethers
         if (def.id === 'RED') {
-            ctx.strokeStyle = '#fda4af';
-            ctx.lineWidth = 2.1;
-            for (let b = 0; b < 8; b++) {
-                const a = p.rot * 2.2 + (b * Math.PI) / 4;
+            const boltCount = this.isHard ? 10 : 6;
+            const chainR = p.radius * 1.46;
+            const wobble = Math.sin(p.age * (this.isHard ? 7 : 4)) * 0.04;
+            const chainRot = -p.rot * (this.isHard ? 0.55 : 0.35) + wobble;
+
+            // Jagged crimson-white electrical lightning arcs
+            ctx.strokeStyle = this.isHard ? '#fecdd3' : '#fda4af';
+            ctx.lineWidth = this.isHard ? 2.4 : 1.9;
+            for (let b = 0; b < boltCount; b++) {
+                const a = p.rot * 2.3 + (b * Math.PI * 2) / boltCount;
+                const jitter = Math.sin(p.age * 28 + b * 3.1) * 0.14;
                 ctx.beginPath();
-                ctx.moveTo(Math.cos(a) * p.radius * 0.65, Math.sin(a) * p.radius * 0.65);
-                ctx.lineTo(Math.cos(a + 0.18) * p.radius * 1.08, Math.sin(a + 0.18) * p.radius * 1.08);
-                ctx.lineTo(Math.cos(a - 0.12) * p.radius * 1.48, Math.sin(a - 0.12) * p.radius * 1.48);
+                ctx.moveTo(Math.cos(a) * p.radius * 0.62, Math.sin(a) * p.radius * 0.62);
+                ctx.lineTo(Math.cos(a + 0.16 + jitter) * p.radius * 1.05, Math.sin(a + 0.16 + jitter) * p.radius * 1.05);
+                ctx.lineTo(Math.cos(a - 0.10 - jitter) * (chainR + 8), Math.sin(a - 0.10 - jitter) * (chainR + 8));
                 ctx.stroke();
+            }
+
+            // Orbiting Containment Chain Structure (16 linked metallic-red ring nodes + energy barriers)
+            ctx.save();
+            ctx.rotate(chainRot);
+            ctx.shadowBlur = 0;
+            const linkCount = 16;
+
+            // Connecting energy barrier arc segments
+            ctx.strokeStyle = 'rgba(220, 38, 38, 0.55)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, chainR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            for (let i = 0; i < linkCount; i++) {
+                const ang = (i / linkCount) * Math.PI * 2;
+                const lx = Math.cos(ang) * chainR;
+                const ly = Math.sin(ang) * chainR;
+                const isBeacon = i % 4 === 0;
+                const pulse = 0.5 + 0.5 * Math.sin(p.age * (isBeacon ? 10 : 5) + i * 0.7);
+
+                ctx.save();
+                ctx.translate(lx, ly);
+                ctx.rotate(ang + Math.PI / 2);
+
+                if (isBeacon) {
+                    // Cardinal Danger Warning Beacon (pulsing diamond/triangle clamp)
+                    ctx.fillStyle = pulse > 0.55 ? '#f43f5e' : '#7f1d1d';
+                    ctx.strokeStyle = '#fecdd3';
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    ctx.moveTo(0, -11);
+                    ctx.lineTo(8, 2);
+                    ctx.lineTo(0, 9);
+                    ctx.lineTo(-8, 2);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+                } else {
+                    // Dark metallic-red linked chain ring segment
+                    ctx.fillStyle = '#450a0a';
+                    ctx.strokeStyle = pulse > 0.65 ? '#fb7185' : '#991b1b';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, 9, 5.2, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+            ctx.restore();
+
+            // Subtle warning label above containment chain
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = (Math.sin(p.age * 8) > 0 || p.pullIntensity > 0.1) ? '#fda4af' : '#f43f5e';
+            ctx.font = 'bold 9.5px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('DANGER — GRAVITATIONAL ANOMALY', 0, -chainR - 18);
+
+            // Visual gravity tether lines pulling rocket toward core while inside pull field
+            if (p.tetherTarget) {
+                const tx = (p.tetherTarget.x - p.x) / Math.max(0.1, p.scale);
+                const ty = (p.tetherTarget.y - p.y) / Math.max(0.1, p.scale);
+                ctx.save();
+                ctx.strokeStyle = `rgba(244, 63, 94, ${0.28 + p.tetherTarget.strength * 0.55})`;
+                ctx.lineWidth = 1.6 + p.tetherTarget.strength * 2;
+                ctx.setLineDash([8, 6]);
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(tx, ty);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.restore();
             }
         }
 

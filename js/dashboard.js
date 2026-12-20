@@ -1517,7 +1517,9 @@ async function _loadLeaderboard() {
     if (heading) {
         heading.textContent = _lbMode === 'friends'
             ? 'Friends Leaderboard'
-            : `Global Leaderboard — ${modeLabels[_lbMode] || 'Classic'} (Top 20)`;
+            : _lbMode === 'challenge'
+                ? 'Global Leaderboard — Challenge (Top 20 · Coins)'
+                : `Global Leaderboard — ${modeLabels[_lbMode] || 'Classic'} (Top 20)`;
     }
     if (!list) return;
     list.innerHTML = '<div class="history-loading">Loading leaderboard…</div>';
@@ -1573,7 +1575,14 @@ async function _loadLeaderboard() {
 
             const scoreEl = document.createElement('div');
             scoreEl.className = 'lb-score highlight-gold';
-            scoreEl.textContent = `${(entry.bestScore || 0).toLocaleString()} pts`;
+            if (_lbMode === 'challenge') {
+                const isCoinRanked = entry.rankingMetric === 'coins' && typeof entry.bestCoins === 'number';
+                scoreEl.textContent = isCoinRanked
+                    ? `${(entry.bestCoins || 0).toLocaleString()} coins`
+                    : `Legacy (${(entry.bestScore || 0).toLocaleString()} pts)`;
+            } else {
+                scoreEl.textContent = `${(entry.bestScore || 0).toLocaleString()} pts`;
+            }
 
             row.appendChild(rankEl);
             row.appendChild(nameEl);

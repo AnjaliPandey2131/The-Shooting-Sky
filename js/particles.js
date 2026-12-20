@@ -41,9 +41,11 @@ export class ParticleSystem {
         }
     }
 
-    // Spawn rock debris when platform crumbles
+    // Spawn rock debris when platform crumbles (capped to maxParticles)
     createDebris(x, y, width, count = 15) {
-        for (let i = 0; i < count; i++) {
+        const effectiveCount = this.perfMode ? Math.max(3, Math.floor(count * 0.35)) : count;
+        for (let i = 0; i < effectiveCount; i++) {
+            if (this.particles.length >= this.maxParticles) break;
             const px = x + Math.random() * width;
             const speedX = (Math.random() - 0.5) * 4;
             const speedY = Math.random() * -4 - 1;
@@ -84,9 +86,10 @@ export class ParticleSystem {
 
     updateAndDraw(ctx, canvasWidth, canvasHeight, dt = 1 / 60) {
         const frameScale = dt * 60;
-        // Update and draw active gameplay particles.
-        for (let i = this.particles.length - 1; i >= 0; i--) {
-            const p = this.particles[i];
+        const arr = this.particles;
+        let i = arr.length - 1;
+        while (i >= 0) {
+            const p = arr[i];
             p.x += p.vx * frameScale;
             p.y += p.vy * frameScale;
             p.vy += p.gravity * frameScale;
@@ -97,24 +100,29 @@ export class ParticleSystem {
             }
 
             if (p.alpha <= 0) {
-                this.particles.splice(i, 1);
+                // O(1) swap-and-pop instead of O(n) splice
+                const last = arr.pop();
+                if (i < arr.length) arr[i] = last;
+                i--;
                 continue;
             }
 
-            ctx.save();
             ctx.globalAlpha = Math.max(0, p.alpha);
             ctx.fillStyle = p.color;
 
             if (p.shape === 'rock') {
+                ctx.save();
                 ctx.translate(p.x, p.y);
                 ctx.rotate(p.rotation);
                 ctx.fillRect(-p.radius / 2, -p.radius / 2, p.radius, p.radius);
+                ctx.restore();
             } else {
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, Math.max(0.5, p.radius), 0, Math.PI * 2);
                 ctx.fill();
             }
-            ctx.restore();
+            i--;
         }
+        ctx.globalAlpha = 1;
     }
 }

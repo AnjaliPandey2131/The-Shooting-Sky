@@ -10,11 +10,23 @@ import { FloatingText } from './coins.js';
 import { WormholeManager } from './wormholes.js';
 
 export const EXPEDITION_STAGES_120 = [
-    { level: 1, name: 'LAUNCH PHASE',         minSec: 0,  speedMult: 1.0,  eventInterval: 8.5, combinedChance: 0.15, flareWarning: 1.40 },
-    { level: 2, name: 'ACCELERATION PHASE',   minSec: 30, speedMult: 1.22, eventInterval: 6.8, combinedChance: 0.30, flareWarning: 1.20 },
-    { level: 3, name: 'SOLAR PRESSURE PHASE', minSec: 60, speedMult: 1.42, eventInterval: 5.5, combinedChance: 0.48, flareWarning: 1.05 },
-    { level: 4, name: 'CRITICAL ORBIT PHASE', minSec: 90, speedMult: 1.62, eventInterval: 4.5, combinedChance: 0.65, flareWarning: 0.92 }
+    { level: 1, name: 'STAGE 1 — 1.25x', minSec: 0,  speedMult: 1.25, eventInterval: 7.5, combinedChance: 0.18, flareWarning: 1.32 },
+    { level: 2, name: 'STAGE 2 — 1.50x', minSec: 30, speedMult: 1.50, eventInterval: 6.2, combinedChance: 0.32, flareWarning: 1.18 },
+    { level: 3, name: 'STAGE 3 — 1.75x', minSec: 60, speedMult: 1.75, eventInterval: 5.0, combinedChance: 0.48, flareWarning: 1.04 },
+    { level: 4, name: 'STAGE 4 — 2.00x', minSec: 90, speedMult: 2.00, eventInterval: 4.0, combinedChance: 0.65, flareWarning: 0.90 }
 ];
+
+/**
+ * Single source of truth for 120-second Time Attack speed multiplier.
+ * Always computed directly from active elapsed gameplay time so it never
+ * accumulates, double-applies, or resets during wormhole transitions.
+ */
+export function getExpedition120SpeedMult(elapsedSec = 0) {
+    if (elapsedSec >= 90) return 2.00;
+    if (elapsedSec >= 60) return 1.75;
+    if (elapsedSec >= 30) return 1.50;
+    return 1.25;
+}
 
 export const EXPEDITION_CONFIGS = {
     time_attack_120: {
@@ -225,12 +237,9 @@ export class SpaceExpeditionMode {
         this.progress = Math.min(100, (this.elapsed / this.cfg.duration) * 100);
         if (this.stageBannerTimer > 0) this.stageBannerTimer = Math.max(0, this.stageBannerTimer - dt);
 
-        // 120-Second 4-Stage Progressive Difficulty (active gameplay time only)
+        // 120-Second 4-Stage Progressive Speed (exact 30s boundaries, active gameplay time only)
         if (this.cfg.id === 'time_attack_120') {
-            let nextIdx = 0;
-            if (this.elapsed >= 90) nextIdx = 3;
-            else if (this.elapsed >= 60) nextIdx = 2;
-            else if (this.elapsed >= 30) nextIdx = 1;
+            const nextIdx = Math.min(EXPEDITION_STAGES_120.length - 1, Math.floor(this.elapsed / 30));
 
             if (nextIdx !== this.stageIndex) {
                 this.stageIndex = nextIdx;
@@ -238,7 +247,7 @@ export class SpaceExpeditionMode {
                 this.currentStageName = st.name;
                 this.stageBannerTimer = 2.6;
                 sound.playLevelUp();
-                this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 96, `STAGE ${st.level}: ${st.name}!`, '#38bdf8'));
+                this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 96, `SPEED UP: ${st.speedMult.toFixed(2)}x!`, '#38bdf8'));
             }
         }
 
@@ -268,14 +277,17 @@ export class SpaceExpeditionMode {
         // Score accumulation
         this.score += dt * 120 * this.cfg.scoreMult;
 
-        // Stars scroll speed scales with 120s stage or progress
+        // Single source of truth for world/obstacle speed multiplier
         const stageCfg = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[this.stageIndex] : null;
-        const speedMult = stageCfg ? stageCfg.speedMult : (1 + (this.progress / 100) * 0.35);
+        const speedMult = this.cfg.id === 'time_attack_120'
+            ? getExpedition120SpeedMult(this.elapsed)
+            : (1 + (this.progress / 100) * 0.35);
+        this.currentSpeedMult = speedMult;
         this._updateStars(dt, speedMult);
         this._spawnThrusterFlame(this.cfg.rocketType === 'interceptor' ? 2 : 1);
 
-        // 4-way Spacecraft Movement + Solar Wind force
-        const spd = this.cfg.moveSpeed * (stageCfg ? (1 + (stageCfg.speedMult - 1) * 0.35) : 1);
+        // 4-way Spacecraft Movement + Solar Wind force (keep controls responsive, never over-boosted)
+        const spd = this.cfg.moveSpeed;
         let ax = 0;
         let ay = 0;
         if (keys.left) ax -= 1;
@@ -302,14 +314,16 @@ export class SpaceExpeditionMode {
         // Environmental Hazard Event Scheduler
         this._updateEvents(dt, sound);
 
-        // Coins / Energy Cells
+        // Coins / Energy Cells (store baseVy so speedMult scales cleanly every frame)
         this.coinSpawnTimer -= dt;
         if (this.coinSpawnTimer <= 0) {
             this.coinSpawnTimer = this.cfg.coinSpawnInterval * (0.75 + Math.random() * 0.5);
+            const baseVy = this.cfg.baseScrollSpeed * (0.85 + Math.random() * 0.3);
             this.coins.push({
                 x: 50 + Math.random() * (CONFIG.CANVAS_WIDTH - 100),
                 y: -20,
-                vy: this.cfg.baseScrollSpeed * (0.85 + Math.random() * 0.3),
+                baseVy,
+                vy: baseVy * speedMult,
                 radius: 12,
                 age: 0
             });
@@ -320,6 +334,8 @@ export class SpaceExpeditionMode {
         for (let i = this.coins.length - 1; i >= 0; i--) {
             const c = this.coins[i];
             c.age += dt;
+            const cBaseVy = c.baseVy !== undefined ? c.baseVy : c.vy;
+            c.vy = cBaseVy * speedMult;
             c.y += c.vy * dt;
             if (c.y > CONFIG.CANVAS_HEIGHT + 30) {
                 this.coins.splice(i, 1);
@@ -336,9 +352,13 @@ export class SpaceExpeditionMode {
             }
         }
 
-        // Update Asteroids & Check Collisions
+        // Update Asteroids & Check Collisions (apply speedMult to unmultiplied baseVx/baseVy)
         for (let i = this.asteroids.length - 1; i >= 0; i--) {
             const a = this.asteroids[i];
+            const baseVx = a.baseVx !== undefined ? a.baseVx : a.vx;
+            const baseVy = a.baseVy !== undefined ? a.baseVy : a.vy;
+            a.vx = baseVx * speedMult;
+            a.vy = baseVy * speedMult;
             a.x += a.vx * dt;
             a.y += a.vy * dt;
             a.rot += a.vRot * dt;
@@ -482,7 +502,7 @@ export class SpaceExpeditionMode {
             this.activeNebula.timer -= dt;
             this.activeNebula.alpha = Math.min(0.62, this.activeNebula.alpha + dt * 0.7);
             for (const cl of this.activeNebula.clouds) {
-                cl.y += 55 * dt;
+                cl.y += 55 * (this.currentSpeedMult || 1) * dt;
                 if (cl.y > CONFIG.CANVAS_HEIGHT + cl.r) cl.y = -cl.r;
             }
             if (this.activeNebula.timer <= 0) {
@@ -558,7 +578,6 @@ export class SpaceExpeditionMode {
             this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 110, 'NEBULA STORM — LOW VISIBILITY!', '#e879f9'));
         } else if (type === 'ASTEROID_BELT') {
             const stageCfg = this.cfg.id === 'time_attack_120' ? EXPEDITION_STAGES_120[this.stageIndex] : null;
-            const astMult = stageCfg ? stageCfg.speedMult : 1.0;
             const [minC, maxC] = this.cfg.asteroidCount;
             const [minS, maxS] = this.cfg.asteroidSpeed;
             const count = minC + Math.floor(Math.random() * (maxC - minC + 1)) + (stageCfg && stageCfg.level >= 3 ? 2 : 0);
@@ -570,11 +589,16 @@ export class SpaceExpeditionMode {
                     x = x < gapX ? Math.max(35, gapX - 65) : Math.min(CONFIG.CANVAS_WIDTH - 35, gapX + 65);
                 }
                 const r = 13 + Math.random() * 14;
+                // Store unmultiplied baseVx/baseVy; speedMult is applied once per frame in update()
+                const baseVx = (Math.random() - 0.5) * 65;
+                const baseVy = minS + Math.random() * (maxS - minS);
                 this.asteroids.push({
                     x,
                     y: -30 - Math.random() * 160,
-                    vx: (Math.random() - 0.5) * 65 * astMult,
-                    vy: (minS + Math.random() * (maxS - minS)) * astMult,
+                    baseVx,
+                    baseVy,
+                    vx: baseVx,
+                    vy: baseVy,
                     r,
                     rot: Math.random() * Math.PI * 2,
                     vRot: (Math.random() - 0.5) * 3.5
@@ -732,8 +756,9 @@ export class SpaceExpeditionMode {
             ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
             ctx.lineWidth = 1.6;
             for (let i = 0; i < 14; i++) {
-                const wy = ((i * 39 + this.elapsed * 90) % H);
-                const wx = ((i * 97 + this.elapsed * 420 * this.activeWind.dir) % W + W) % W;
+                const windScroll = this.currentSpeedMult || 1;
+                const wy = ((i * 39 + this.elapsed * 90 * windScroll) % H);
+                const wx = ((i * 97 + this.elapsed * 420 * windScroll * this.activeWind.dir) % W + W) % W;
                 ctx.beginPath();
                 ctx.moveTo(wx, wy);
                 ctx.lineTo(wx + 34 * this.activeWind.dir, wy);

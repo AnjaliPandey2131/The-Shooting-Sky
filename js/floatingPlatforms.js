@@ -223,8 +223,10 @@ export class FloatingPlatformTile {
         ctx.strokeRect(drawX, drawY, this.width, this.height);
 
         // Glowing top rail
-        ctx.shadowColor = glowColor;
-        ctx.shadowBlur = 8 + glow * 6;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = glowColor;
+            ctx.shadowBlur = 8 + glow * 6;
+        }
         ctx.strokeStyle = topLineColor;
         ctx.lineWidth = 3;
         ctx.beginPath();

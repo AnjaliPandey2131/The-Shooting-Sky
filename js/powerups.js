@@ -77,8 +77,10 @@ class PowerUpItem {
         ctx.scale(pulse, pulse);
 
         // Outer aura
-        ctx.shadowColor = this.def.color;
-        ctx.shadowBlur = 18;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = this.def.color;
+            ctx.shadowBlur = 18;
+        }
         ctx.fillStyle = 'rgba(10, 14, 32, 0.78)';
         ctx.strokeStyle = this.def.color;
         ctx.lineWidth = 2.5;

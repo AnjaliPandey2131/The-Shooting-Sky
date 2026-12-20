@@ -38,6 +38,7 @@ import { ArtifactManager } from './artifacts.js';
 import { getAbilityById, getSavedAbilityId } from './abilities.js';
 import { GhostManager, loadLocalBestGhost, saveLocalBestGhost } from './ghost.js';
 import { createSeededRng, getTodaySeedKey } from './seed.js';
+import { DragonAttackManager } from './dragonAttack.js';
 import { SpaceExpeditionMode, isExpeditionMode } from './spaceExpedition.js';
 
 export const GAME_STATE = {
@@ -81,6 +82,8 @@ export class GameEngine {
         this.artifacts = new ArtifactManager();
         this.ghost = new GhostManager();
         this.expedition = new SpaceExpeditionMode();
+        this.dragons = new DragonAttackManager();
+        this._challengeExtraSpawnTimer = 0;
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
         this.settings = loadSettings();
@@ -155,6 +158,9 @@ export class GameEngine {
         // Prevent duplicate game-run saves
         this._runSaved = false;
 
+        const lowPerf = Boolean(this.settings?.performanceMode || this._isTouchDevice());
+        window.__ssLowPerf = lowPerf;
+        this.particles.setPerfMode(lowPerf);
         this.initCanvasScale();
         this.bindEvents();
         this._bindSettingsControls();
@@ -170,7 +176,9 @@ export class GameEngine {
             const vw = window.innerWidth;
             const vh = window.innerHeight;
             const scale = Math.min(1, vw / CONFIG.CANVAS_WIDTH, vh / CONFIG.CANVAS_HEIGHT);
-            const maxDpr = this.settings?.performanceMode ? 1.5 : 2;
+            const lowPerf = Boolean(this.settings?.performanceMode || this._isTouchDevice());
+            window.__ssLowPerf = lowPerf;
+            const maxDpr = lowPerf ? 1.25 : 2;
             const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
             this.container.style.width = `${CONFIG.CANVAS_WIDTH * scale}px`;
@@ -375,7 +383,9 @@ export class GameEngine {
             });
             document.getElementById('nav-opt-arrows')?.classList.toggle('selected', this.settings.navStyle === 'arrows');
             document.getElementById('nav-opt-wasd')?.classList.toggle('selected', this.settings.navStyle === 'wasd');
-            this.particles.setPerfMode(this.settings.performanceMode);
+            const lowPerf = Boolean(this.settings.performanceMode || this._isTouchDevice());
+            window.__ssLowPerf = lowPerf;
+            this.particles.setPerfMode(lowPerf);
             if (this._resizeCanvas) this._resizeCanvas();
         };
 
@@ -619,6 +629,8 @@ export class GameEngine {
         this.gems.reset();
         this.boss.reset();
         this.artifacts.reset();
+        this.dragons.reset();
+        this._challengeExtraSpawnTimer = 0;
         this.availableGems = Math.max(0, Math.floor(opts.totalGems || 0));
         this.gemsSpentThisRun = 0;
         this.revivesUsed = 0;
@@ -842,8 +854,12 @@ export class GameEngine {
         // Capture stats before the async save so they're consistent
         const finalScore       = Math.floor(this.score);
         const survivalTime     = this.difficulty.survivalTime;
-        const stageLevel       = this.difficulty.currentStage.LEVEL;
-        const stageName        = this.difficulty.currentStage.NAME;
+        const stageLevel       = this.activeMode.id === 'challenge'
+            ? this.dragons.currentStage.level
+            : this.difficulty.currentStage.LEVEL;
+        const stageName        = this.activeMode.id === 'challenge'
+            ? this.dragons.currentStage.name
+            : this.difficulty.currentStage.NAME;
         const totalCoins       = this.coins.totalCollected;
         const gemsCollected    = this.gems.totalCollected;
         const netGemsDelta     = gemsCollected - this.gemsSpentThisRun;
@@ -876,6 +892,7 @@ export class GameEngine {
                         nearMissCount,
                         bossesDefeated,
                         gemsCollected,
+                        modeId,
                         modeName,
                         recordsToLeaderboard
                     }
@@ -989,6 +1006,7 @@ export class GameEngine {
     }
 
     startLoop() {
+        if (this._rafId) cancelAnimationFrame(this._rafId);
         this._lastDt = 1 / 60;
         const loop = (timestamp) => {
             if (!this.lastFrameTime) this.lastFrameTime = timestamp;
@@ -999,9 +1017,9 @@ export class GameEngine {
             this.update(dt);
             this.draw();
 
-            requestAnimationFrame(loop);
+            this._rafId = requestAnimationFrame(loop);
         };
-        requestAnimationFrame(loop);
+        this._rafId = requestAnimationFrame(loop);
     }
 
     _triggerShake(intensity, duration) {
@@ -1118,10 +1136,26 @@ export class GameEngine {
                 this.coins
             );
 
+            const isChallengeMode = this.activeMode.id === 'challenge';
+            const challengeMults = isChallengeMode
+                ? this.dragons.getProgressiveMultipliers()
+                : { hazardSpeedMult: 1.0, spawnRateMult: 1.0 };
             const hazardSpeedMult = this.activeWorld.hazardSpeedMult
                 * this.activeMode.hazardSpeedMult
+                * challengeMults.hazardSpeedMult
                 * this.powerUps.hazardSpeedMultiplier;
             this.difficulty.update(dt, this.particles, this.platform, sound, hazardSpeedMult, this.activeWorld.id);
+
+            // Challenge Mode: extra fair obstacle pressure scaled smoothly with stage
+            if (isChallengeMode && challengeMults.spawnRateMult > 1.01) {
+                const extraRate = challengeMults.spawnRateMult - 1.0;
+                const baseInterval = Math.max(0.85, this.difficulty.currentStage.SPAWN_INTERVAL / extraRate);
+                this._challengeExtraSpawnTimer += dt;
+                if (this._challengeExtraSpawnTimer >= baseInterval) {
+                    this._challengeExtraSpawnTimer = 0;
+                    this.difficulty.spawnRandomHazard(this.activeWorld.id);
+                }
+            }
 
             if (this.difficulty.levelJustChanged) {
                 this.ui.triggerLevelBanner(this.difficulty.currentStage);
@@ -1206,6 +1240,15 @@ export class GameEngine {
             if (bossRes.hitPlayer) {
                 this.gameOver(`Defeated by ${bossRes.bossName}!`);
                 return;
+            }
+
+            // Challenge Mode Exclusive: Biting Dragon Attack System
+            if (this.activeMode.id === 'challenge') {
+                const dragonRes = this.dragons.update(dt, playerHitbox, sound);
+                if (dragonRes.hitPlayer && !this.energy.shieldActive) {
+                    this.gameOver(`Devoured by a Cosmic Dragon (${dragonRes.hitDir})!`);
+                    return;
+                }
             }
 
             this.rageBait.update(
@@ -1368,6 +1411,9 @@ export class GameEngine {
             this.powerUps.draw(this.ctx);
             this.rageBait.draw(this.ctx, this.player);
             this.boss.draw(this.ctx, this.settings?.performanceMode);
+            if (this.activeMode.id === 'challenge') {
+                this.dragons.draw(this.ctx, this.settings?.performanceMode);
+            }
             for (const ft of this.floatingTexts) {
                 ft.draw(this.ctx);
             }

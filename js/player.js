@@ -275,8 +275,10 @@ export class Player {
                 ctx.save();
                 ctx.globalAlpha = Math.max(0, pt.alpha * 0.65);
                 ctx.fillStyle = skin.trail;
-                ctx.shadowColor = skin.glow;
-                ctx.shadowBlur = 10;
+                if (!window.__ssLowPerf) {
+                    ctx.shadowColor = skin.glow;
+                    ctx.shadowBlur = 10;
+                }
                 ctx.beginPath();
                 ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
                 ctx.fill();
@@ -396,8 +398,10 @@ export class Player {
         // 3. Draw Torso (leaned from hip to neck)
         ctx.strokeStyle = bodyColor;
         ctx.lineWidth = 3.5;
-        ctx.shadowColor = glowColor;
-        ctx.shadowBlur = 6;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = glowColor;
+            ctx.shadowBlur = 6;
+        }
         ctx.beginPath();
         ctx.moveTo(centerX, hipY);
         ctx.lineTo(leanedNeckX, leanedNeckY);

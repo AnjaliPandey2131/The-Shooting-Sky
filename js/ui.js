@@ -202,6 +202,7 @@ export class UIManager {
         if (this.goExtraInfo) {
             const parts = [];
             if (extras.modeName) parts.push(`Mode: ${extras.modeName}`);
+            if (extras.modeId === 'challenge') parts.push(`Leaderboard Metric: ${totalCoins} Coins Collected`);
             if (extras.bossesDefeated > 0) parts.push(`Bosses Defeated: ${extras.bossesDefeated}`);
             if (extras.gemsCollected > 0) parts.push(`Gems: +${extras.gemsCollected} 💎`);
             this.goExtraInfo.textContent = parts.join('  •  ');
@@ -371,7 +372,7 @@ export class UIManager {
             ? `STAGE ${(exp.stageIndex || 0) + 1}/4`
             : 'HARD';
         const subText = exp.cfg.id === 'time_attack_120'
-            ? (exp.currentStageName || 'LAUNCH PHASE')
+            ? (exp.currentStageName || 'STAGE 1 — 1.25x')
             : exp.cfg.destination;
         if (this._hudCache.lvl !== lvlText || this._hudCache.lvlSub !== subText) {
             this._hudCache.lvl = lvlText;

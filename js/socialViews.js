@@ -270,14 +270,16 @@ export async function loadGlobalLeaderboard() {
     const col3 = _root.querySelector('#ms-glb-col3');
     const col4 = _root.querySelector('#ms-glb-col4');
     if (col3) col3.textContent = _globalMode === 'xp' ? 'LEVEL & TITLE' : 'STAGE';
-    if (col4) col4.textContent = _globalMode === 'xp' ? 'TOTAL XP' : 'SCORE';
+    if (col4) col4.textContent = _globalMode === 'xp' ? 'TOTAL XP' : (_globalMode === 'challenge' ? 'COINS COLLECTED' : 'SCORE');
 
     if (subtitle) {
         subtitle.textContent = _globalMode === 'daily_seed'
             ? `Daily Seed Rankings · ${getTodaySeedKey()}`
             : _globalMode === 'xp'
                 ? 'Global Top 20 · Pilot Level & XP Rankings'
-                : 'Global Top 20 · Separate Mode Rankings';
+                : _globalMode === 'challenge'
+                    ? 'Global Top 20 · Ranked by Coins Collected (Tie-breaker: Stage)'
+                    : 'Global Top 20 · Separate Mode Rankings';
     }
     if (yourName) yourName.textContent = `${_ctx.profile?.displayName || _ctx.user?.displayName || 'Pilot'} (You)`;
     if (yourMode) yourMode.textContent = modeLabels[_globalMode] || 'Classic Survival';
@@ -321,6 +323,20 @@ export async function loadGlobalLeaderboard() {
                 </tr>`;
             }
 
+            if (_globalMode === 'challenge') {
+                const isCoinRanked = r.rankingMetric === 'coins' && typeof r.bestCoins === 'number';
+                const valText = isCoinRanked
+                    ? `${(r.bestCoins || 0).toLocaleString()} coins`
+                    : `Legacy (${(r.bestScore || 0).toLocaleString()} pts)`;
+                const stageTxt = r.highestStage ? `Stage ${r.highestStage}` : '—';
+                return `<tr class="${rowBg}">
+                    <td class="py-3 px-4 font-mono text-mono-md ${rankColor} tabular-nums">${rankLabel}</td>
+                    <td class="py-3 px-4 font-title text-title-md ${isSelf ? 'text-cosmic-teal' : 'text-light-on-surface dark:text-dark-on-surface'}">${pilotName}</td>
+                    <td class="py-3 px-4 text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant hidden sm:table-cell">${stageTxt}</td>
+                    <td class="py-3 px-4 font-mono text-mono-md ${isCoinRanked && (rankNum === 1 || isSelf) ? 'text-solar-amber' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'} text-right tabular-nums">${valText}</td>
+                </tr>`;
+            }
+
             const stageTxt = r.highestStage ? `Stage ${r.highestStage}` : '—';
             return `<tr class="${rowBg}">
                 <td class="py-3 px-4 font-mono text-mono-md ${rankColor} tabular-nums">${rankLabel}</td>
@@ -337,6 +353,12 @@ export async function loadGlobalLeaderboard() {
                 const myLvl = getLevelFromXp(myXp);
                 if (yourMode) yourMode.textContent = `LVL ${myLvl.level} · ${myLvl.title}`;
                 if (yourScore) yourScore.textContent = `${myXp.toLocaleString()} XP`;
+            } else if (_globalMode === 'challenge') {
+                const mine = rows[myIdx];
+                const isCoinRanked = mine.rankingMetric === 'coins' && typeof mine.bestCoins === 'number';
+                if (yourScore) yourScore.textContent = isCoinRanked
+                    ? `${(mine.bestCoins || 0).toLocaleString()} coins`
+                    : `Legacy (${(mine.bestScore || 0).toLocaleString()} pts)`;
             } else {
                 if (yourScore) yourScore.textContent = (rows[myIdx].bestScore || 0).toLocaleString();
             }

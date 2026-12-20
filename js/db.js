@@ -187,15 +187,20 @@ export async function migrateLocalScore(uid, storageKey) {
  * Writes/updates leaderboard/{uid} with non-sensitive public fields only
  * (never email). Keeps users/{uid} private.
  */
-export async function syncLeaderboardEntry(uid, displayName, bestScore, highestStage, modeKey = 'classic') {
+export async function syncLeaderboardEntry(uid, displayName, bestScore, highestStage, modeKey = 'classic', bestCoins = null) {
     try {
-        await setDoc(leaderboardRef(uid, modeKey), {
+        const payload = {
             uid,
             displayName:  displayName || 'Space Traveller',
             bestScore:    Math.floor(bestScore || 0),
             highestStage: Math.max(1, Math.floor(highestStage || 1)),
             updatedAt:    serverTimestamp()
-        }, { merge: true });
+        };
+        if (modeKey === 'challenge') {
+            payload.bestCoins = Math.max(0, Math.floor(bestCoins || 0));
+            payload.rankingMetric = 'coins';
+        }
+        await setDoc(leaderboardRef(uid, modeKey), payload, { merge: true });
     } catch (err) {
         console.warn('[DB] Leaderboard sync failed (non-fatal):', err.message);
     }
@@ -203,10 +208,35 @@ export async function syncLeaderboardEntry(uid, displayName, bestScore, highestS
 
 // ── Fetch Top 20 Global Leaderboard (per mode) ────────────────────────────────
 /**
- * Fetches Top 20 players ordered by bestScore descending for a given mode.
+ * Fetches Top 20 players for a given mode.
+ * - 'classic' / 'time_attack': ordered by bestScore descending
+ * - 'challenge': ranked primarily by bestCoins descending (tie-breaker: highestStage, then bestScore).
+ *   Backward-compatible: legacy score-only entries without rankingMetric === 'coins'
+ *   are kept at the bottom and never misinterpreted as coin totals.
  * modeKey: 'classic' | 'time_attack' | 'challenge'
  */
 export async function fetchLeaderboard(topN = 20, modeKey = 'classic') {
+    if (modeKey === 'challenge') {
+        const q = query(leaderboardCol('challenge'), limit(Math.max(topN, 50)));
+        const snap = await getDocs(q);
+        const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        rows.sort((a, b) => {
+            const aIsCoins = a.rankingMetric === 'coins' && typeof a.bestCoins === 'number';
+            const bIsCoins = b.rankingMetric === 'coins' && typeof b.bestCoins === 'number';
+            if (aIsCoins && !bIsCoins) return -1;
+            if (!aIsCoins && bIsCoins) return 1;
+            if (aIsCoins && bIsCoins) {
+                if ((b.bestCoins || 0) !== (a.bestCoins || 0)) {
+                    return (b.bestCoins || 0) - (a.bestCoins || 0);
+                }
+                if ((b.highestStage || 1) !== (a.highestStage || 1)) {
+                    return (b.highestStage || 1) - (a.highestStage || 1);
+                }
+            }
+            return (b.bestScore || 0) - (a.bestScore || 0);
+        });
+        return rows.slice(0, topN);
+    }
     const q = query(
         leaderboardCol(modeKey),
         orderBy('bestScore', 'desc'),
@@ -430,6 +460,9 @@ export async function saveGameRun(uid, runData) {
         const isDailySeed  = mode === 'daily_seed' && Boolean(seedKey);
         let modeLbKey = 'classic';
         let modeBest  = nextBestScore;
+        let modeBestCoins = null;
+        let modeBestStage = nextHighestStage;
+        let shouldSyncModeLb = true;
         if (isTimeAttack) {
             modeLbKey = 'time_attack';
             const prevTA = data.bestTimeAttackScore || 0;
@@ -437,9 +470,31 @@ export async function saveGameRun(uid, runData) {
             if (roundedScore > prevTA) updates.bestTimeAttackScore = roundedScore;
         } else if (isChallenge) {
             modeLbKey = 'challenge';
-            const prevCh = data.bestChallengeScore || 0;
-            modeBest = roundedScore > prevCh ? roundedScore : prevCh;
-            if (roundedScore > prevCh) updates.bestChallengeScore = roundedScore;
+            const prevChScore = data.bestChallengeScore || 0;
+            const hasPrevCoinRecord = typeof data.bestChallengeCoins === 'number';
+            const prevChCoins = hasPrevCoinRecord ? data.bestChallengeCoins : -1;
+            const prevChStage = data.bestChallengeStage || 0;
+            const runStage = Math.max(1, highestStageReached);
+            // Primary rank: COINS collected; Tie-breaker: Challenge stage progression, then score
+            const isBetterChallengeRun =
+                !hasPrevCoinRecord ||
+                roundedCoins > prevChCoins ||
+                (roundedCoins === prevChCoins && runStage > prevChStage) ||
+                (roundedCoins === prevChCoins && runStage === prevChStage && roundedScore > prevChScore);
+
+            if (isBetterChallengeRun) {
+                modeBestCoins = roundedCoins;
+                modeBestStage = runStage;
+                modeBest = roundedScore;
+                updates.bestChallengeCoins = roundedCoins;
+                updates.bestChallengeStage = runStage;
+            } else {
+                modeBestCoins = prevChCoins;
+                modeBestStage = Math.max(1, prevChStage);
+                modeBest = prevChScore;
+                shouldSyncModeLb = false;
+            }
+            if (roundedScore > prevChScore) updates.bestChallengeScore = roundedScore;
         } else if (isDailySeed) {
             const prevSeedBest = data.bestDailySeedDate === seedKey ? (data.bestDailySeedScore || 0) : 0;
             modeBest = roundedScore > prevSeedBest ? roundedScore : prevSeedBest;
@@ -513,8 +568,10 @@ export async function saveGameRun(uid, runData) {
             leaderProfile = {
                 displayName:  data.displayName || 'Space Traveller',
                 bestScore:    modeBest,
-                highestStage: (isTimeAttack || isChallenge || isDailySeed) ? Math.max(1, highestStageReached) : nextHighestStage,
+                bestCoins:    modeBestCoins,
+                highestStage: isChallenge ? modeBestStage : ((isTimeAttack || isDailySeed) ? Math.max(1, highestStageReached) : nextHighestStage),
                 modeKey:      modeLbKey,
+                shouldSyncLb: isChallenge ? shouldSyncModeLb : true,
                 isDailySeed,
                 seedKey,
                 classicBest:  nextBestScore,
@@ -534,13 +591,14 @@ export async function saveGameRun(uid, runData) {
                 leaderProfile.highestStage,
                 leaderProfile.seedKey
             );
-        } else {
+        } else if (leaderProfile.shouldSyncLb !== false) {
             await syncLeaderboardEntry(
                 uid,
                 leaderProfile.displayName,
                 leaderProfile.bestScore,
                 leaderProfile.highestStage,
-                leaderProfile.modeKey
+                leaderProfile.modeKey,
+                leaderProfile.bestCoins
             );
         }
         await syncFriendProfile(uid, {

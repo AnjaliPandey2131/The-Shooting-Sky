@@ -59,8 +59,10 @@ export class ShootingStar extends Hazard {
 
     draw(ctx) {
         ctx.save();
-        ctx.shadowColor = '#00f0ff';
-        ctx.shadowBlur = 15;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = '#00f0ff';
+            ctx.shadowBlur = 15;
+        }
 
         // Draw tail
         const tailLength = 25;
@@ -98,8 +100,10 @@ export class Hailstone extends Hazard {
 
     draw(ctx) {
         ctx.save();
-        ctx.shadowColor = '#a5f3fc';
-        ctx.shadowBlur = 10;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = '#a5f3fc';
+            ctx.shadowBlur = 10;
+        }
         ctx.fillStyle = '#e0f2fe';
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
@@ -174,8 +178,10 @@ export class Fireball extends Hazard {
 
     draw(ctx) {
         ctx.save();
-        ctx.shadowColor = '#ff4500';
-        ctx.shadowBlur = 20;
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = '#ff4500';
+            ctx.shadowBlur = 20;
+        }
 
         const grad = ctx.createRadialGradient(this.x, this.y, 2, this.x, this.y, this.radius);
         grad.addColorStop(0, '#ffffff');
