@@ -6,6 +6,7 @@
 
 import {
     fetchLeaderboard,
+    fetchTimeAttackLeaderboard,
     fetchDailySeedLeaderboard,
     fetchXpLeaderboard,
     fetchComparableFriendsLeaderboard,
@@ -29,6 +30,7 @@ let _navigateTo = null;
 let _ctx = { user: null, profile: null };
 
 let _globalMode = 'classic';
+let _taTierMode = 'time_attack_120'; // 'time_attack_120' | 'time_attack_60'
 let _friendsMode = 'classic';
 let _friendsWorld = 'earth';
 let _pendingRemoveUid = null;
@@ -55,6 +57,26 @@ export function getSocialViewsHTML() {
                 <button type="button" data-glb-mode="challenge" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Challenge</button>
                 <button type="button" data-glb-mode="daily_seed" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Daily Seed</button>
                 <button type="button" data-glb-mode="xp" class="ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg">Levels &amp; XP</button>
+            </div>
+
+            <!-- Separate Time Attack Sub-Leaderboard Selector (120s Moderate vs 60s Hard) -->
+            <div id="ms-glb-ta-tiers" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3" role="tablist" aria-label="Time Attack Leaderboard Tier">
+                <button type="button" role="tab" data-glb-ta-tier="time_attack_120" class="ms-glb-ta-btn p-4 rounded-lg text-left border-2 border-cosmic-teal bg-cosmic-teal/10 transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-display text-title-md text-light-on-surface dark:text-dark-on-surface tracking-wide">MODERATE</span>
+                        <span class="px-2 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal">120S</span>
+                    </div>
+                    <span class="font-mono text-mono-sm text-cosmic-teal uppercase">120-Second Survival</span>
+                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">View Moderate Rankings →</span>
+                </button>
+                <button type="button" role="tab" data-glb-ta-tier="time_attack_60" class="ms-glb-ta-btn p-4 rounded-lg text-left border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-solar-amber transition-colors flex flex-col gap-1">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-display text-title-md text-light-on-surface dark:text-dark-on-surface tracking-wide">HARD</span>
+                        <span class="px-2 py-0.5 rounded-sm bg-solar-amber/20 font-mono text-mono-sm text-solar-amber">60S</span>
+                    </div>
+                    <span class="font-mono text-mono-sm text-solar-amber uppercase">60-Second Survival</span>
+                    <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">View Hard Rankings →</span>
+                </button>
             </div>
 
             <!-- Highlighted Current Player Position -->
@@ -195,6 +217,13 @@ export function bindSocialViews(rootEl, navigateFn) {
             loadGlobalLeaderboard();
         });
     });
+    _root.querySelectorAll('[data-glb-ta-tier]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            _taTierMode = btn.dataset.glbTaTier === 'time_attack_60' ? 'time_attack_60' : 'time_attack_120';
+            _syncGlbTabs();
+            loadGlobalLeaderboard();
+        });
+    });
     _root.querySelector('#ms-glb-refresh-btn')?.addEventListener('click', loadGlobalLeaderboard);
 
     // 08 Friends Leaderboard filters & refresh
@@ -241,12 +270,37 @@ export function setSocialContext(user, profile) {
     }
 }
 
+export function selectGlobalLeaderboardMode(modeKey = 'classic', taTier = null) {
+    _globalMode = modeKey;
+    if (taTier === 'time_attack_60' || taTier === 'time_attack_120') {
+        _taTierMode = taTier;
+    }
+    _syncGlbTabs();
+}
+
 function _syncGlbTabs() {
     _root?.querySelectorAll('[data-glb-mode]').forEach((btn) => {
         const active = btn.dataset.glbMode === _globalMode;
         btn.className = active
             ? 'ms-glb-tab px-4 py-2 rounded bg-light-primary dark:bg-dark-primary-container text-light-on-primary dark:text-dark-on-primary-container font-label text-label-lg'
             : 'ms-glb-tab px-4 py-2 rounded bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface-variant dark:text-dark-on-surface-variant font-label text-label-lg';
+    });
+    const taWrap = _root?.querySelector('#ms-glb-ta-tiers');
+    if (taWrap) {
+        taWrap.classList.toggle('hidden', _globalMode !== 'time_attack');
+    }
+    _root?.querySelectorAll('[data-glb-ta-tier]').forEach((btn) => {
+        const tier = btn.dataset.glbTaTier;
+        const active = tier === _taTierMode;
+        const isHard = tier === 'time_attack_60';
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.className = active
+            ? (isHard
+                ? 'ms-glb-ta-btn p-4 rounded-lg text-left border-2 border-solar-amber bg-solar-amber/10 transition-colors flex flex-col gap-1'
+                : 'ms-glb-ta-btn p-4 rounded-lg text-left border-2 border-cosmic-teal bg-cosmic-teal/10 transition-colors flex flex-col gap-1')
+            : (isHard
+                ? 'ms-glb-ta-btn p-4 rounded-lg text-left border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-solar-amber transition-colors flex flex-col gap-1'
+                : 'ms-glb-ta-btn p-4 rounded-lg text-left border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-cosmic-teal transition-colors flex flex-col gap-1');
     });
 }
 
@@ -262,15 +316,25 @@ export async function loadGlobalLeaderboard() {
 
     const modeLabels = {
         classic: 'Classic Survival',
-        time_attack: 'Time Attack',
+        time_attack: _taTierMode === 'time_attack_60'
+            ? 'Time Attack · Hard (60s)'
+            : 'Time Attack · Moderate (120s)',
         challenge: 'Challenge Mode',
         daily_seed: `Daily Seed (${getTodaySeedKey()})`,
         xp: 'Pilot Levels & Total XP'
     };
     const col3 = _root.querySelector('#ms-glb-col3');
     const col4 = _root.querySelector('#ms-glb-col4');
-    if (col3) col3.textContent = _globalMode === 'xp' ? 'LEVEL & TITLE' : 'STAGE';
-    if (col4) col4.textContent = _globalMode === 'xp' ? 'TOTAL XP' : (_globalMode === 'challenge' ? 'COINS COLLECTED' : 'SCORE');
+    if (col3) {
+        col3.textContent = _globalMode === 'xp'
+            ? 'LEVEL & TITLE'
+            : (_globalMode === 'time_attack' ? 'COINS / STATUS' : 'STAGE');
+    }
+    if (col4) {
+        col4.textContent = _globalMode === 'xp'
+            ? 'TOTAL XP'
+            : (_globalMode === 'challenge' ? 'COINS COLLECTED' : (_globalMode === 'time_attack' ? 'BEST SCORE' : 'SCORE'));
+    }
 
     if (subtitle) {
         subtitle.textContent = _globalMode === 'daily_seed'
@@ -279,7 +343,11 @@ export async function loadGlobalLeaderboard() {
                 ? 'Global Top 20 · Pilot Level & XP Rankings'
                 : _globalMode === 'challenge'
                     ? 'Global Top 20 · Ranked by Coins Collected (Tie-breaker: Stage)'
-                    : 'Global Top 20 · Separate Mode Rankings';
+                    : _globalMode === 'time_attack'
+                        ? (_taTierMode === 'time_attack_60'
+                            ? 'Hard Leaderboard · 60-Second Survival Only'
+                            : 'Moderate Leaderboard · 120-Second Survival Only')
+                        : 'Global Top 20 · Separate Mode Rankings';
     }
     if (yourName) yourName.textContent = `${_ctx.profile?.displayName || _ctx.user?.displayName || 'Pilot'} (You)`;
     if (yourMode) yourMode.textContent = modeLabels[_globalMode] || 'Classic Survival';
@@ -293,10 +361,17 @@ export async function loadGlobalLeaderboard() {
             ? await fetchDailySeedLeaderboard(getTodaySeedKey(), 20)
             : _globalMode === 'xp'
                 ? await fetchXpLeaderboard(20)
-                : await fetchLeaderboard(20, _globalMode);
+                : _globalMode === 'time_attack'
+                    ? await fetchTimeAttackLeaderboard(_taTierMode, 20)
+                    : await fetchLeaderboard(20, _globalMode);
 
         if (!rows || rows.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="4" class="py-8 px-4 text-center text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No entries recorded in ${modeLabels[_globalMode]} yet.</td></tr>`;
+            const emptyHint = _globalMode === 'time_attack'
+                ? `No completed runs in ${modeLabels[_globalMode]} yet. Launch a ${_taTierMode === 'time_attack_60' ? '60s Hard' : '120s Moderate'} mission to claim #1!`
+                : _globalMode === 'challenge'
+                    ? 'Coin-based Challenge rankings are live! Complete a Challenge run to record your coin total and claim #1.'
+                    : `No entries recorded in ${modeLabels[_globalMode]} yet.`;
+            tbody.innerHTML = `<tr><td colspan="4" class="py-8 px-4 text-center text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">${emptyHint}</td></tr>`;
             return;
         }
 
@@ -320,6 +395,32 @@ export async function loadGlobalLeaderboard() {
                     <td class="py-3 px-4 font-title text-title-md ${isSelf ? 'text-cosmic-teal' : 'text-light-on-surface dark:text-dark-on-surface'}">${pilotName}</td>
                     <td class="py-3 px-4 hidden sm:table-cell">${levelBadge}</td>
                     <td class="py-3 px-4 font-mono text-mono-md ${rankNum === 1 || isSelf ? 'text-solar-amber' : 'text-light-on-surface dark:text-dark-on-surface'} text-right tabular-nums">${totalXp.toLocaleString()} XP</td>
+                </tr>`;
+            }
+
+            if (_globalMode === 'time_attack') {
+                const coinsTxt = `${(r.coinsCollected || 0).toLocaleString()} coins`;
+                const completed = r.completionStatus === 'completed';
+                const statusBadge = completed
+                    ? `<span class="px-1.5 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal">SURVIVED</span>`
+                    : `<span class="px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">FAILED</span>`;
+                const initial = _esc((r.displayName || 'P').charAt(0).toUpperCase());
+                const avatarHtml = r.photoURL
+                    ? `<img src="${_esc(r.photoURL)}" alt="" class="w-7 h-7 rounded-full object-cover shrink-0 border border-light-outline-variant dark:border-dark-outline-variant" onerror="this.style.display='none'">`
+                    : `<span class="w-7 h-7 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface flex items-center justify-center shrink-0">${initial}</span>`;
+                const accentScore = _taTierMode === 'time_attack_60' ? 'text-solar-amber' : 'text-cosmic-teal';
+                return `<tr class="${rowBg}">
+                    <td class="py-3 px-4 font-mono text-mono-md ${rankColor} tabular-nums">${rankLabel}</td>
+                    <td class="py-3 px-4">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            ${avatarHtml}
+                            <span class="font-title text-title-md ${isSelf ? 'text-cosmic-teal' : 'text-light-on-surface dark:text-dark-on-surface'} truncate">${pilotName}</span>
+                        </div>
+                    </td>
+                    <td class="py-3 px-4 text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant hidden sm:table-cell">
+                        <div class="flex items-center gap-2">${statusBadge}<span class="font-mono text-mono-sm tabular-nums">${coinsTxt}</span></div>
+                    </td>
+                    <td class="py-3 px-4 font-mono text-mono-md ${rankNum === 1 || isSelf ? accentScore : 'text-light-on-surface dark:text-dark-on-surface'} text-right tabular-nums font-semibold">${(r.bestScore || 0).toLocaleString()}</td>
                 </tr>`;
             }
 
@@ -353,6 +454,10 @@ export async function loadGlobalLeaderboard() {
                 const myLvl = getLevelFromXp(myXp);
                 if (yourMode) yourMode.textContent = `LVL ${myLvl.level} · ${myLvl.title}`;
                 if (yourScore) yourScore.textContent = `${myXp.toLocaleString()} XP`;
+            } else if (_globalMode === 'time_attack') {
+                const mine = rows[myIdx];
+                if (yourMode) yourMode.textContent = `${modeLabels[_globalMode]} · ${(mine.coinsCollected || 0).toLocaleString()} coins · ${mine.completionStatus === 'completed' ? 'Survived' : 'Attempted'}`;
+                if (yourScore) yourScore.textContent = (mine.bestScore || 0).toLocaleString();
             } else if (_globalMode === 'challenge') {
                 const mine = rows[myIdx];
                 const isCoinRanked = mine.rankingMetric === 'coins' && typeof mine.bestCoins === 'number';
@@ -363,12 +468,15 @@ export async function loadGlobalLeaderboard() {
                 if (yourScore) yourScore.textContent = (rows[myIdx].bestScore || 0).toLocaleString();
             }
         } else {
-            if (yourRank) yourRank.textContent = 'Top 20+';
+            if (yourRank) yourRank.textContent = _globalMode === 'time_attack' ? 'Unranked' : 'Top 20+';
             if (_globalMode === 'xp') {
                 const myXp = _ctx.profile?.xp || 0;
                 const myLvl = getLevelFromXp(myXp);
                 if (yourMode) yourMode.textContent = `LVL ${myLvl.level} · ${myLvl.title}`;
                 if (yourScore) yourScore.textContent = `${myXp.toLocaleString()} XP`;
+            } else if (_globalMode === 'time_attack') {
+                const tierLabel = _taTierMode === 'time_attack_60' ? 'Hard (60s)' : 'Moderate (120s)';
+                if (yourMode) yourMode.textContent = `Complete a ${tierLabel} run to appear on this leaderboard!`;
             } else if (yourScore && _globalMode === 'classic' && (_ctx.profile?.bestScore || 0) > 0) {
                 yourScore.textContent = _ctx.profile.bestScore.toLocaleString();
             }

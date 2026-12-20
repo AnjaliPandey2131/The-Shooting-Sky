@@ -21,6 +21,7 @@ import {
     getSocialViewsHTML,
     bindSocialViews,
     setSocialContext,
+    selectGlobalLeaderboardMode,
     loadGlobalLeaderboard,
     loadFriendsLeaderboard,
     loadFriendManagement
@@ -435,6 +436,11 @@ export function initMissionShell(containerEl, callbacks = {}) {
                                     <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">1.75x Score · 1.5x XP</span>
                                 </button>
                             </div>
+                            <div class="pt-2 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-wrap items-center gap-2">
+                                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant uppercase">Leaderboards:</span>
+                                <button type="button" data-open-ta-lb="time_attack_120" class="px-2.5 py-1 rounded bg-cosmic-teal/15 border border-cosmic-teal/40 font-label text-label-sm text-cosmic-teal hover:border-cosmic-teal transition-colors">Moderate (120s)</button>
+                                <button type="button" data-open-ta-lb="time_attack_60" class="px-2.5 py-1 rounded bg-solar-amber/15 border border-solar-amber/40 font-label text-label-sm text-solar-amber hover:border-solar-amber transition-colors">Hard (60s)</button>
+                            </div>
                         </div>
 
                         <!-- 3. Challenge Mode -->
@@ -741,6 +747,15 @@ function _bindShellEvents() {
             const modeId = btn.dataset.quickMode;
             _callbacks.onSelectMode?.(modeId);
             _callbacks.onStartGame?.();
+        });
+    });
+
+    // Direct Time Attack Leaderboard shortcuts (Moderate 120s vs Hard 60s)
+    _root.querySelectorAll('[data-open-ta-lb]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const tier = btn.dataset.openTaLb === 'time_attack_60' ? 'time_attack_60' : 'time_attack_120';
+            selectGlobalLeaderboardMode('time_attack', tier);
+            navigateTo('leaderboard');
         });
     });
 

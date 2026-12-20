@@ -1538,10 +1538,13 @@ async function _loadLeaderboard() {
         list.innerHTML = '';
 
         if (!entries.length) {
+            const emptyMsg = _lbMode === 'challenge'
+                ? 'Coin-based Challenge rankings are live! Complete a Challenge run to record your coin total and claim #1.'
+                : 'No leaderboard scores yet — be the first to set a record!';
             list.innerHTML = `
                 <div class="history-empty">
                     <div class="empty-icon">🏆</div>
-                    <p>No leaderboard scores yet — be the first to set a record!</p>
+                    <p>${emptyMsg}</p>
                 </div>`;
             return;
         }

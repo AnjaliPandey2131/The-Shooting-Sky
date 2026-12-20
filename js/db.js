@@ -199,11 +199,66 @@ export async function syncLeaderboardEntry(uid, displayName, bestScore, highestS
         if (modeKey === 'challenge') {
             payload.bestCoins = Math.max(0, Math.floor(bestCoins || 0));
             payload.rankingMetric = 'coins';
+            // Replace document cleanly so legacy/stray fields never fail hasOnly() rule checks
+            await setDoc(leaderboardRef(uid, modeKey), payload);
+            return;
         }
         await setDoc(leaderboardRef(uid, modeKey), payload, { merge: true });
     } catch (err) {
         console.warn('[DB] Leaderboard sync failed (non-fatal):', err.message);
     }
+}
+
+/**
+ * Writes/updates a mode-separated Time Attack leaderboard entry inside
+ * leaderboard_time_attack/{uid}_{120|60} so Moderate (120s) and Hard (60s)
+ * rankings never mix and each player has at most one best record per mode.
+ */
+export async function syncTimeAttackEntry(uid, modeId, data = {}) {
+    if (modeId !== 'time_attack_120' && modeId !== 'time_attack_60') return;
+    try {
+        const suffix = modeId === 'time_attack_60' ? '60' : '120';
+        const ref = doc(db, 'leaderboard_time_attack', `${uid}_${suffix}`);
+        await setDoc(ref, {
+            uid,
+            displayName:      data.displayName || 'Space Traveller',
+            photoURL:         typeof data.photoURL === 'string' ? data.photoURL : '',
+            bestScore:        Math.max(0, Math.floor(data.bestScore || 0)),
+            coinsCollected:   Math.max(0, Math.floor(data.coinsCollected || 0)),
+            completionStatus: data.completionStatus === 'completed' ? 'completed' : 'failed',
+            highestStage:     Math.max(1, Math.min(6, Math.floor(data.highestStage || 1))),
+            modeId,
+            updatedAt:        serverTimestamp()
+        }, { merge: true });
+    } catch (err) {
+        console.warn('[DB] Time Attack leaderboard sync failed (non-fatal):', err.message);
+    }
+}
+
+/**
+ * Fetches Top N players for a specific Time Attack tier ONLY:
+ * 'time_attack_120' (Moderate 120s) or 'time_attack_60' (Hard 60s).
+ * Sorted by bestScore descending (tie-breaker: coinsCollected descending).
+ */
+export async function fetchTimeAttackLeaderboard(modeId = 'time_attack_120', topN = 20) {
+    const validMode = modeId === 'time_attack_60' ? 'time_attack_60' : 'time_attack_120';
+    const q = query(
+        leaderboardCol('time_attack'),
+        where('modeId', '==', validMode),
+        limit(Math.max(topN, 60))
+    );
+    const snap = await getDocs(q);
+    const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    rows.sort((a, b) => {
+        if ((b.bestScore || 0) !== (a.bestScore || 0)) {
+            return (b.bestScore || 0) - (a.bestScore || 0);
+        }
+        if ((b.coinsCollected || 0) !== (a.coinsCollected || 0)) {
+            return (b.coinsCollected || 0) - (a.coinsCollected || 0);
+        }
+        return (b.highestStage || 1) - (a.highestStage || 1);
+    });
+    return rows.slice(0, topN);
 }
 
 // ── Fetch Top 20 Global Leaderboard (per mode) ────────────────────────────────
@@ -217,21 +272,18 @@ export async function syncLeaderboardEntry(uid, displayName, bestScore, highestS
  */
 export async function fetchLeaderboard(topN = 20, modeKey = 'classic') {
     if (modeKey === 'challenge') {
-        const q = query(leaderboardCol('challenge'), limit(Math.max(topN, 50)));
+        const q = query(leaderboardCol('challenge'), limit(Math.max(topN, 60)));
         const snap = await getDocs(q);
-        const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        // Only return coin-ranked Challenge entries (never show legacy score-only rows as coins)
+        const rows = snap.docs
+            .map(d => ({ id: d.id, ...d.data() }))
+            .filter(r => r.rankingMetric === 'coins' && typeof r.bestCoins === 'number');
         rows.sort((a, b) => {
-            const aIsCoins = a.rankingMetric === 'coins' && typeof a.bestCoins === 'number';
-            const bIsCoins = b.rankingMetric === 'coins' && typeof b.bestCoins === 'number';
-            if (aIsCoins && !bIsCoins) return -1;
-            if (!aIsCoins && bIsCoins) return 1;
-            if (aIsCoins && bIsCoins) {
-                if ((b.bestCoins || 0) !== (a.bestCoins || 0)) {
-                    return (b.bestCoins || 0) - (a.bestCoins || 0);
-                }
-                if ((b.highestStage || 1) !== (a.highestStage || 1)) {
-                    return (b.highestStage || 1) - (a.highestStage || 1);
-                }
+            if ((b.bestCoins || 0) !== (a.bestCoins || 0)) {
+                return (b.bestCoins || 0) - (a.bestCoins || 0);
+            }
+            if ((b.highestStage || 1) !== (a.highestStage || 1)) {
+                return (b.highestStage || 1) - (a.highestStage || 1);
             }
             return (b.bestScore || 0) - (a.bestScore || 0);
         });
@@ -332,8 +384,11 @@ export async function saveGameRun(uid, runData) {
     let newlyUnlockedAchievements = [];
 
     // Atomically write gameRuns/{runId}, gameStats/{gameId}, AND update summary statistics
+    // If live firestore.rules haven't been republished with the new optional mode-best fields
+    // yet, retry once without those 4 optional fields so player runs, coins, XP & history never fail.
     let leaderProfile = null;
-    await runTransaction(db, async tx => {
+    const _runSaveTx = async (omitNewModeFields = false) => {
+        await runTransaction(db, async tx => {
         const [existingRunSnap, txSnap, gsSnap] = await Promise.all([
             tx.get(runDocRef),
             tx.get(userRef(uid)),
@@ -466,8 +521,17 @@ export async function saveGameRun(uid, runData) {
         if (isTimeAttack) {
             modeLbKey = 'time_attack';
             const prevTA = data.bestTimeAttackScore || 0;
-            modeBest = roundedScore > prevTA ? roundedScore : prevTA;
             if (roundedScore > prevTA) updates.bestTimeAttackScore = roundedScore;
+            const tierField = mode === 'time_attack_60' ? 'bestTimeAttack60Score' : 'bestTimeAttack120Score';
+            const prevTierBest = data[tierField] || 0;
+            if (roundedScore >= prevTierBest) {
+                modeBest = roundedScore;
+                updates[tierField] = roundedScore;
+                shouldSyncModeLb = true;
+            } else {
+                modeBest = prevTierBest;
+                shouldSyncModeLb = false;
+            }
         } else if (isChallenge) {
             modeLbKey = 'challenge';
             const prevChScore = data.bestChallengeScore || 0;
@@ -562,24 +626,45 @@ export async function saveGameRun(uid, runData) {
             lastPlayedAt:          serverTimestamp()
         }, { merge: true });
 
+        if (omitNewModeFields) {
+            delete updates.bestChallengeCoins;
+            delete updates.bestChallengeStage;
+            delete updates.bestTimeAttack120Score;
+            delete updates.bestTimeAttack60Score;
+        }
         tx.update(userRef(uid), updates);
 
         if (recordsToLeaderboard || isTimeAttack || isChallenge || isDailySeed) {
             leaderProfile = {
-                displayName:  data.displayName || 'Space Traveller',
-                bestScore:    modeBest,
-                bestCoins:    modeBestCoins,
-                highestStage: isChallenge ? modeBestStage : ((isTimeAttack || isDailySeed) ? Math.max(1, highestStageReached) : nextHighestStage),
-                modeKey:      modeLbKey,
-                shouldSyncLb: isChallenge ? shouldSyncModeLb : true,
+                displayName:      data.displayName || 'Space Traveller',
+                photoURL:         typeof data.photoURL === 'string' ? data.photoURL : '',
+                bestScore:        modeBest,
+                bestCoins:        modeBestCoins,
+                coinsCollected:   roundedCoins,
+                completionStatus: validated.completionStatus,
+                highestStage:     isChallenge ? modeBestStage : ((isTimeAttack || isDailySeed) ? Math.max(1, highestStageReached) : nextHighestStage),
+                modeKey:          modeLbKey,
+                taModeId:         isTimeAttack ? mode : null,
+                shouldSyncLb:     (isChallenge || isTimeAttack) ? shouldSyncModeLb : true,
                 isDailySeed,
                 seedKey,
-                classicBest:  nextBestScore,
-                classicStage: nextHighestStage,
-                level:        newLevel
+                classicBest:      nextBestScore,
+                classicStage:     nextHighestStage,
+                level:            newLevel
             };
         }
-    });
+        });
+    };
+
+    try {
+        await _runSaveTx(false);
+    } catch (txErr) {
+        const isPermDenied = txErr?.code === 'permission-denied'
+            || /missing or insufficient permissions/i.test(txErr?.message || '');
+        if (!isPermDenied) throw txErr;
+        console.warn('[DB] Primary save rejected by Firestore rules; retrying without new optional mode fields. Publish updated firestore.rules in Firebase Console to enable full coin/tier tracking.');
+        await _runSaveTx(true);
+    }
 
     // Sync public leaderboard entry (non-sensitive fields only)
     if (leaderProfile) {
@@ -591,6 +676,17 @@ export async function saveGameRun(uid, runData) {
                 leaderProfile.highestStage,
                 leaderProfile.seedKey
             );
+        } else if (leaderProfile.taModeId) {
+            if (leaderProfile.shouldSyncLb !== false) {
+                await syncTimeAttackEntry(uid, leaderProfile.taModeId, {
+                    displayName:      leaderProfile.displayName,
+                    photoURL:         leaderProfile.photoURL,
+                    bestScore:        leaderProfile.bestScore,
+                    coinsCollected:   leaderProfile.coinsCollected,
+                    completionStatus: leaderProfile.completionStatus,
+                    highestStage:     leaderProfile.highestStage
+                });
+            }
         } else if (leaderProfile.shouldSyncLb !== false) {
             await syncLeaderboardEntry(
                 uid,

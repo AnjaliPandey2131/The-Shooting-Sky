@@ -990,17 +990,18 @@ export class GameEngine {
                 this._onGameOverCb(runData);
             }
         } catch (err) {
-            console.error('[GameEngine] Failed to save run to Firestore:', err.message);
+            console.error('[GameEngine] Failed to save run to Firestore:', err?.code || '', err?.message || err);
             this._onResultSaveUpdateCb?.({ status: 'error', error: err, runData });
             if (this.ui.saveRetryWrap) this.ui.saveRetryWrap.classList.remove('hidden');
-            this._showSaveError();
+            this._showSaveError(err);
         }
     }
 
-    _showSaveError() {
+    _showSaveError(err = null) {
         const toast = document.createElement('div');
         toast.className = 'save-error-toast';
-        toast.textContent = '⚠ Could not save game result. Check your connection.';
+        const code = err?.code ? ` (${err.code})` : '';
+        toast.textContent = `⚠ Could not save game result${code}. Check your connection.`;
         document.body.appendChild(toast);
         setTimeout(() => toast.remove(), 5000);
     }
@@ -1242,11 +1243,11 @@ export class GameEngine {
                 return;
             }
 
-            // Challenge Mode Exclusive: Biting Dragon Attack System
+            // Challenge Mode Exclusive: Dragon Attack System
             if (this.activeMode.id === 'challenge') {
                 const dragonRes = this.dragons.update(dt, playerHitbox, sound);
                 if (dragonRes.hitPlayer && !this.energy.shieldActive) {
-                    this.gameOver(`Devoured by a Cosmic Dragon (${dragonRes.hitDir})!`);
+                    this.gameOver(dragonRes.hitCause || 'Defeated by a Cosmic Dragon!');
                     return;
                 }
             }
