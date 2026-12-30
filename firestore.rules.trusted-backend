@@ -1,0 +1,156 @@
+// ============================================================
+//  SHOOTING SKY — Hardened Trusted-Backend Firestore Rules
+//  DEPLOY ONLY AFTER:
+//    1. Deploying Cloud Functions (`firebase deploy --only functions`)
+//    2. Setting `USE_TRUSTED_BACKEND = true` in `js/db.js` and pushing frontend
+// ============================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthed() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthed() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isAuthed() && request.auth.token.admin == true;
+    }
+
+    // ── Server-only collections (zero client access) ───────────────────────
+    match /gameSessions/{sessionId} {
+      allow read, write: if false;
+    }
+    match /rateLimits/{uid} {
+      allow read, write: if false;
+    }
+    match /friendCodes/{code} {
+      allow read, write: if false; // Server-only Friend ID uniqueness index
+    }
+    match /adminLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false; // Written solely by Admin SDK Cloud Functions
+    }
+
+    // ── User profile: owner reads; ONLY non-progression prefs editable ─────
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId)
+                    && request.resource.data.uid == userId
+                    && request.resource.data.bestScore == 0
+                    && request.resource.data.totalCoins == 0
+                    && request.resource.data.totalGems == 0
+                    && request.resource.data.totalGames == 0
+                    && request.resource.data.highestStage == 0
+                    && request.resource.data.totalSurvivalTime == 0
+                    && (!request.resource.data.keys().hasAny(['admin', 'role', 'banned']));
+      allow update: if isOwner(userId)
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['displayName', 'photoURL', 'lastLoginAt', 'selectedWorld', 'selectedSkin', 'selectedAbility'])
+                    && (!request.resource.data.keys().hasAny(['displayName'])
+                        || (request.resource.data.displayName is string && request.resource.data.displayName.size() <= 32))
+                    && (!request.resource.data.keys().hasAny(['selectedSkin'])
+                        || request.resource.data.selectedSkin in resource.data.unlockedSkins)
+                    && (!request.resource.data.keys().hasAny(['selectedAbility'])
+                        || request.resource.data.selectedAbility in resource.data.unlockedAbilities)
+                    && (!request.resource.data.keys().hasAny(['selectedWorld'])
+                        || request.resource.data.selectedWorld in resource.data.unlockedWorlds);
+      allow delete: if false;
+
+      // Run history & aggregates are strictly server-written
+      match /gameRuns/{runId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if false;
+      }
+      match /gameStats/{gameId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    // ── Central Game Registry (read-only) ──────────────────────────────────
+    match /gameRegistry/{gameId} {
+      allow read: if isAuthed();
+      allow write: if false;
+    }
+
+    // ── All Leaderboards: public read to authed users, SERVER-WRITE ONLY ───
+    match /leaderboard/{userId} {
+      allow read: if isAuthed();
+      allow write: if false;
+    }
+    match /leaderboard_time_attack/{entryId} {
+      allow read: if isAuthed();
+      allow write: if false;
+    }
+    match /leaderboard_challenge/{userId} {
+      allow read: if isAuthed();
+      allow write: if false;
+    }
+    match /leaderboard_daily_seed/{entryId} {
+      allow read: if isAuthed();
+      allow write: if false;
+    }
+    match /friendProfiles/{userId} {
+      allow read: if isAuthed();
+      allow write: if false;
+    }
+
+    // ── Public Profiles: read for authed; displayName/photoURL only (hasOnly) ─
+    match /publicProfiles/{userId} {
+      allow read: if isAuthed();
+      allow create: if isOwner(userId)
+                    && request.resource.data.uid == userId
+                    && request.resource.data.keys().hasAll(['uid', 'displayName', 'friendId', 'currentLevel'])
+                    && request.resource.data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'friendId', 'currentLevel', 'updatedAt'])
+                    && request.resource.data.displayName is string
+                    && request.resource.data.displayName.size() >= 2
+                    && request.resource.data.displayName.size() <= 32
+                    && request.resource.data.friendId is string
+                    && request.resource.data.currentLevel is int && request.resource.data.currentLevel == 1
+                    && (!request.resource.data.keys().hasAny(['photoURL']) || request.resource.data.photoURL is string)
+                    && !request.resource.data.keys().hasAny(['email', 'admin', 'role', 'banned']);
+      allow update: if isOwner(userId)
+                    && !request.resource.data.keys().hasAny(['email', 'admin', 'role', 'banned'])
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['displayName', 'photoURL', 'updatedAt'])
+                    && (!request.resource.data.keys().hasAny(['displayName'])
+                        || (request.resource.data.displayName is string
+                            && request.resource.data.displayName.size() >= 2
+                            && request.resource.data.displayName.size() <= 32))
+                    && (!request.resource.data.keys().hasAny(['photoURL']) || request.resource.data.photoURL is string);
+      allow delete: if false;
+    }
+
+    // ── Friend Requests & Friendships (participant-read; SERVER-WRITE ONLY) ─
+    match /friendRequests/{requestId} {
+      allow read: if isAuthed() && (resource.data.senderUid == request.auth.uid || resource.data.receiverUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /friendships/{friendshipId} {
+      allow read: if isAuthed() && request.auth.uid in resource.data.users;
+      allow write: if false;
+    }
+
+    // ── Community Goal & per-run contribution ledger: server-written only ──
+    match /community/{eventId} {
+      allow read: if isAuthed();
+      allow write: if false;
+
+      match /contributions/{contributionId} {
+        allow read, write: if false;
+      }
+    }
+
+    // ── Default deny everything else ───────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

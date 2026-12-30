@@ -8,6 +8,7 @@
 
 import { CONFIG } from './config.js';
 import { FloatingText } from './coins.js';
+import { getWorldById } from './worlds.js';
 
 export class BossManager {
     constructor() {
@@ -40,6 +41,7 @@ export class BossManager {
         if (!this.active || !this.boss) return { hitPlayer: false };
 
         const b = this.boss;
+        b._lastSurvivalTime = survivalTime;
         b.age += dt;
         b.hitFlash = Math.max(0, b.hitFlash - dt);
 
@@ -64,6 +66,7 @@ export class BossManager {
         // Update telegraphs (warning lanes before projectiles drop)
         for (let i = this.telegraphs.length - 1; i >= 0; i--) {
             const t = this.telegraphs[i];
+            if (!t) continue;
             t.timer -= dt;
             if (t.timer <= 0) {
                 this.projectiles.push({
@@ -78,18 +81,27 @@ export class BossManager {
                 this.telegraphs.splice(i, 1);
                 // Passive phase damage for surviving wave
                 this._damageBoss(8, particles, sound, onBossDamaged, onBossDefeated);
+                // _damageBoss clears this.telegraphs & sets this.boss = null on defeat; stop immediately
+                if (!this.active || !this.boss) {
+                    return { hitPlayer: false, bossName: b.name };
+                }
             }
         }
 
         // Update homing counter-bolts fired from player coin pickups
         for (let i = this.counterBolts.length - 1; i >= 0; i--) {
             const bolt = this.counterBolts[i];
+            if (!bolt) continue;
             const dx = b.x - bolt.x;
             const dy = b.y - bolt.y;
             const dist = Math.hypot(dx, dy);
             if (dist < 28) {
-                this._damageBoss(bolt.dmg, particles, sound, onBossDamaged, onBossDefeated);
                 this.counterBolts.splice(i, 1);
+                this._damageBoss(bolt.dmg, particles, sound, onBossDamaged, onBossDefeated);
+                // _damageBoss clears this.counterBolts & sets this.boss = null on defeat; stop immediately
+                if (!this.active || !this.boss) {
+                    return { hitPlayer: false, bossName: b.name };
+                }
             } else {
                 const spd = 560;
                 bolt.x += (dx / dist) * spd * dt;
@@ -137,14 +149,22 @@ export class BossManager {
     }
 
     _spawnBoss(worldId, sound) {
-        const isAbyss = worldId === 'abyss';
+        const bossCfg = getWorldById(worldId)?.boss || {
+            name: 'COSMIC SENTINEL',
+            style: 'sentinel',
+            accent: '#f43f5e',
+            core: '#fb923c',
+            projectileSpeed: 350
+        };
+        const isAbyss = bossCfg.style === 'leviathan';
         this.active = true;
         this.projectiles = [];
         this.telegraphs = [];
         this.counterBolts = [];
         this.boss = {
-            name: isAbyss ? 'ABYSSAL LEVIATHAN' : 'COSMIC SENTINEL',
+            name: bossCfg.name,
             isAbyss,
+            projectileSpeed: bossCfg.projectileSpeed || 350,
             x: CONFIG.CANVAS_WIDTH / 2,
             y: 84,
             baseY: 84,
@@ -154,8 +174,8 @@ export class BossManager {
             age: 0,
             attackTimer: 1.6,
             hitFlash: 0,
-            accent: isAbyss ? '#22d3ee' : '#f43f5e',
-            core: isAbyss ? '#0ea5e9' : '#fb923c'
+            accent: bossCfg.accent,
+            core: bossCfg.core
         };
         sound.playLevelUp();
         this.floatingTexts.push(new FloatingText(CONFIG.CANVAS_WIDTH / 2, 145, `⚠ ${this.boss.name}!`, this.boss.accent));
@@ -171,7 +191,7 @@ export class BossManager {
             this.telegraphs.push({
                 x: Math.max(70, Math.min(CONFIG.CANVAS_WIDTH - 70, x)),
                 timer: 0.95,
-                vy: b.isAbyss ? 310 : 350,
+                vy: b.projectileSpeed || (b.isAbyss ? 310 : 350),
                 vx: (Math.random() - 0.5) * 35,
                 radius: 12
             });
@@ -192,7 +212,7 @@ export class BossManager {
             this.projectiles = [];
             this.telegraphs = [];
             this.counterBolts = [];
-            this.nextSpawnTime += 75;
+            this.nextSpawnTime = Math.max(this.nextSpawnTime + 75, (b._lastSurvivalTime || 0) + 75);
             particles.createExplosion(b.x, b.y, b.accent, 42, 1.8);
             sound.playShieldEarned();
             this.floatingTexts.push(new FloatingText(b.x, b.y + 10, 'BOSS DEFEATED! +1500 & 1 💎', '#facc15'));
@@ -237,7 +257,7 @@ export class BossManager {
         // 3. Draw Boss Projectiles
         for (const p of this.projectiles) {
             ctx.save();
-            if (!perfMode) {
+            if (!perfMode && !window.__ssLowPerf) {
                 ctx.shadowColor = p.color;
                 ctx.shadowBlur = 12;
             }
@@ -255,7 +275,7 @@ export class BossManager {
         // 4. Draw Boss Entity
         ctx.save();
         ctx.translate(b.x, b.y);
-        if (!perfMode) {
+        if (!perfMode && !window.__ssLowPerf) {
             ctx.shadowColor = b.accent;
             ctx.shadowBlur = 18;
         }

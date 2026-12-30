@@ -5,6 +5,7 @@
    ------------------------------------------------------------- */
 
 import { CONFIG } from './config.js';
+import { drawLunarGround } from './worlds/moonBase/environment.js';
 
 export const SEGMENT_STATE = {
     INTACT: 0,
@@ -83,20 +84,20 @@ export class PlatformSegment {
         }
     }
 
-    draw(ctx) {
+    draw(ctx, theme = null) {
         if (this.state === SEGMENT_STATE.CRUMBLED) return; // Gap in ground!
 
         ctx.save();
         const drawX = this.x + this.shakeOffset;
 
-        // Platform base styling
+        // Platform base styling (reads world theme with safe defaults)
         if (this.state === SEGMENT_STATE.WARNING) {
             const pulse = Math.abs(Math.sin(this.warningTimer * 12));
             ctx.fillStyle = `rgba(255, 42, 95, ${0.4 + pulse * 0.4})`;
             ctx.strokeStyle = '#ff2a5f';
         } else {
-            ctx.fillStyle = '#1e293b';
-            ctx.strokeStyle = '#3b82f6';
+            ctx.fillStyle = theme?.platformFill || '#1e293b';
+            ctx.strokeStyle = theme?.platformStroke || '#3b82f6';
         }
 
         ctx.lineWidth = 2;
@@ -104,7 +105,7 @@ export class PlatformSegment {
         ctx.strokeRect(drawX, this.y, this.width, this.height);
 
         // Glowing Top Surface Rail
-        ctx.strokeStyle = this.state === SEGMENT_STATE.WARNING ? '#ff2a5f' : '#00f0ff';
+        ctx.strokeStyle = this.state === SEGMENT_STATE.WARNING ? '#ff2a5f' : (theme?.platformRail || '#00f0ff');
         ctx.lineWidth = 3;
         if (!window.__ssLowPerf) {
             ctx.shadowColor = ctx.strokeStyle;
@@ -139,7 +140,17 @@ export class PlatformSegment {
 export class PlatformManager {
     constructor() {
         this.segments = [];
+        this.theme = null;
+        this.worldId = 'earth';
         this.initSegments();
+    }
+
+    setTheme(theme = null) {
+        this.theme = theme || null;
+    }
+
+    setWorld(worldId = 'earth') {
+        this.worldId = worldId || 'earth';
     }
 
     initSegments() {
@@ -178,6 +189,10 @@ export class PlatformManager {
     }
 
     draw(ctx) {
-        this.segments.forEach(seg => seg.draw(ctx));
+        if (this.worldId === 'moon') {
+            drawLunarGround(ctx, this.segments);
+            return;
+        }
+        this.segments.forEach(seg => seg.draw(ctx, this.theme));
     }
 }

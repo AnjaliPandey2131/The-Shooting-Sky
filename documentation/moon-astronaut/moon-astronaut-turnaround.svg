@@ -1,0 +1,309 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 620" width="1280" height="620" role="img" aria-label="Moon Base Astronaut Turnaround and Color Palette Reference Sheet">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e2436"/>
+      <stop offset="100%" stop-color="#0d111a"/>
+    </linearGradient>
+    <linearGradient id="suitWhite" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="55%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+    <linearGradient id="helmetGrad" x1="0.2" y1="0.1" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+    <linearGradient id="visorGold" x1="0.15" y1="0.1" x2="0.85" y2="0.95">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="28%" stop-color="#f59e0b"/>
+      <stop offset="72%" stop-color="#b45309"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <linearGradient id="packGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#334155" stroke-width="0.6" opacity="0.35"/>
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1280" height="620" fill="url(#bgGrad)"/>
+  <rect width="1280" height="620" fill="url(#grid)"/>
+
+  <!-- Header -->
+  <text x="48" y="54" fill="#f1f5f9" font-family="Segoe UI, system-ui, sans-serif" font-size="24" font-weight="800" letter-spacing="2">MOON BASE ASTRONAUT — TURNAROUND REFERENCE</text>
+  <text x="48" y="80" fill="#94a3b8" font-family="Segoe UI, system-ui, sans-serif" font-size="13" letter-spacing="0.8">STAGE 1A DESIGN FOUNDATION  ·  MOON BASE ONLY  ·  PROPORTIONS: ~2.6 HEADS TALL (COLLISION BOX 30×76)</text>
+  <line x1="48" y1="96" x2="1232" y2="96" stroke="#334155" stroke-width="1.2"/>
+
+  <!-- Baseline guide lines (scaled 3x: feet=410, hip=315, neck=245, headTop=170) -->
+  <g stroke="#475569" stroke-width="0.8" stroke-dasharray="5,5" opacity="0.65">
+    <line x1="60" y1="158" x2="1010" y2="158"/>
+    <line x1="60" y1="244" x2="1010" y2="244"/>
+    <line x1="60" y1="316" x2="1010" y2="316"/>
+    <line x1="60" y1="412" x2="1010" y2="412"/>
+  </g>
+  <g fill="#64748b" font-family="Consolas, monospace" font-size="10">
+    <text x="1020" y="162">TOP (0 px)</text>
+    <text x="1020" y="248">NECK RING (~29 px)</text>
+    <text x="1020" y="320">HIP PIVOT (~53 px)</text>
+    <text x="1020" y="416">GROUND (76 px)</text>
+  </g>
+
+  <!-- ================= 1. FRONT VIEW (x=175) ================= -->
+  <g transform="translate(175,0)">
+    <!-- Ground shadow -->
+    <ellipse cx="0" cy="414" rx="46" ry="8" fill="#020617" opacity="0.55"/>
+    <!-- Optional collision box indicator -->
+    <rect x="-45" y="184" width="90" height="228" fill="none" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="6,4" opacity="0.55"/>
+    <text x="0" y="438" text-anchor="middle" fill="#38bdf8" font-family="Consolas, monospace" font-size="9" opacity="0.8">HITBOX 30×76 (×3)</text>
+
+    <!-- Backpack peek behind shoulders -->
+    <rect x="-42" y="248" width="84" height="62" rx="14" fill="#64748b" stroke="#334155" stroke-width="2"/>
+
+    <!-- Legs -->
+    <rect x="-28" y="322" width="22" height="58" rx="10" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.2"/>
+    <rect x="6" y="322" width="22" height="58" rx="10" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.2"/>
+    <!-- Knee pads -->
+    <rect x="-26" y="346" width="18" height="10" rx="5" fill="#94a3b8"/>
+    <rect x="8" y="346" width="18" height="10" rx="5" fill="#94a3b8"/>
+    <!-- Boots -->
+    <path d="M-31,376 h28 v22 a8,8 0 0 1 -8,8 h-14 a6,6 0 0 1 -6,-6 z" fill="#e2e8f0" stroke="#334155" stroke-width="2.2"/>
+    <path d="M3,376 h28 v24 a6,6 0 0 1 -6,6 h-14 a8,8 0 0 1 -8,-8 z" fill="#e2e8f0" stroke="#334155" stroke-width="2.2"/>
+    <rect x="-32" y="396" width="30" height="14" rx="5" fill="#334155"/>
+    <rect x="2" y="396" width="30" height="14" rx="5" fill="#334155"/>
+    <!-- Lunar dust marks -->
+    <ellipse cx="-18" cy="390" rx="10" ry="4" fill="#94a3b8" opacity="0.45"/>
+    <ellipse cx="18" cy="391" rx="9" ry="3.5" fill="#94a3b8" opacity="0.45"/>
+
+    <!-- Arms -->
+    <path d="M-36,262 L-54,316" stroke="#e2e8f0" stroke-width="19" stroke-linecap="round"/>
+    <path d="M-36,262 L-54,316" stroke="#475569" stroke-width="2" fill="none" opacity="0.4"/>
+    <path d="M36,262 L54,316" stroke="#e2e8f0" stroke-width="19" stroke-linecap="round"/>
+    <!-- Gloves -->
+    <circle cx="-55" cy="322" r="11" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+    <circle cx="55" cy="322" r="11" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+    <!-- Cuff rings -->
+    <rect x="-61" y="306" width="16" height="6" rx="3" fill="#64748b"/>
+    <rect x="45" y="306" width="16" height="6" rx="3" fill="#64748b"/>
+
+    <!-- Torso -->
+    <rect x="-36" y="246" width="72" height="86" rx="22" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.4"/>
+    <!-- Belt / panel line -->
+    <rect x="-35" y="300" width="70" height="11" rx="4" fill="#94a3b8"/>
+    <rect x="-12" y="298" width="24" height="15" rx="4" fill="#475569"/>
+    <!-- Chest panel -->
+    <rect x="-18" y="260" width="36" height="24" rx="6" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/>
+    <!-- Shooting Sky cyan crest -->
+    <polygon points="0,264 3,270 10,271 5,275 6,281 0,278 -6,281 -5,275 -10,271 -3,270" fill="#38bdf8"/>
+    <circle cx="0" cy="272" r="2.2" fill="#f8fafc"/>
+
+    <!-- Collar ring -->
+    <rect x="-30" y="236" width="60" height="13" rx="6" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
+
+    <!-- Oversized rounded Helmet -->
+    <rect x="-46" y="158" width="92" height="84" rx="42" fill="url(#helmetGrad)" stroke="#475569" stroke-width="2.6"/>
+    <!-- Visor bezel -->
+    <rect x="-36" y="172" width="72" height="54" rx="26" fill="#475569"/>
+    <!-- Golden reflective visor -->
+    <rect x="-32" y="176" width="64" height="46" rx="22" fill="url(#visorGold)"/>
+    <!-- Crisp highlight arcs -->
+    <path d="M-20,185 C-10,179 8,179 18,184" fill="none" stroke="#fef9c3" stroke-width="4" stroke-linecap="round" opacity="0.88"/>
+    <circle cx="-18" cy="196" r="3" fill="#fef9c3" opacity="0.7"/>
+    <!-- Subtle ear pods -->
+    <rect x="-52" y="192" width="9" height="22" rx="4" fill="#94a3b8" stroke="#475569" stroke-width="1.6"/>
+    <rect x="43" y="192" width="9" height="22" rx="4" fill="#94a3b8" stroke="#475569" stroke-width="1.6"/>
+
+    <text x="0" y="468" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="700" letter-spacing="1">1. FRONT VIEW</text>
+  </g>
+
+  <!-- ================= 2. 3/4 VIEW (x=420) ================= -->
+  <g transform="translate(420,0)">
+    <ellipse cx="0" cy="414" rx="44" ry="8" fill="#020617" opacity="0.55"/>
+    <!-- Backpack visible on left/back -->
+    <rect x="-50" y="248" width="38" height="66" rx="11" fill="url(#packGrad)" stroke="#334155" stroke-width="2.2"/>
+    <rect x="-44" y="311" width="10" height="8" rx="2" fill="#1e293b"/>
+    <rect x="-30" y="311" width="10" height="8" rx="2" fill="#1e293b"/>
+
+    <!-- Back leg -->
+    <g transform="rotate(6,-14,322)">
+      <rect x="-24" y="320" width="21" height="58" rx="10" fill="#cbd5e1" stroke="#475569" stroke-width="2"/>
+      <rect x="-25" y="376" width="28" height="24" rx="7" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
+      <rect x="-25" y="395" width="30" height="14" rx="5" fill="#334155"/>
+    </g>
+    <!-- Front leg -->
+    <g transform="rotate(-6,12,322)">
+      <rect x="2" y="320" width="22" height="58" rx="10" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.2"/>
+      <rect x="5" y="346" width="17" height="10" rx="5" fill="#94a3b8"/>
+      <path d="M0,376 h28 a8,8 0 0 1 8,8 v14 h-36 z" fill="#e2e8f0" stroke="#334155" stroke-width="2.2"/>
+      <rect x="-1" y="395" width="38" height="14" rx="5" fill="#334155"/>
+      <ellipse cx="14" cy="390" rx="11" ry="4" fill="#94a3b8" opacity="0.45"/>
+    </g>
+
+    <!-- Torso (slightly angled) -->
+    <rect x="-32" y="246" width="66" height="86" rx="22" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.4"/>
+    <rect x="-31" y="300" width="64" height="11" rx="4" fill="#94a3b8"/>
+    <rect x="4" y="260" width="22" height="22" rx="5" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4"/>
+    <polygon points="15,264 17.5,269 23,270 19,274 20,279 15,276.5 10,279 11,274 7,270 12.5,269" fill="#38bdf8"/>
+
+    <!-- Front arm -->
+    <path d="M-16,262 L-30,312" stroke="#e2e8f0" stroke-width="19" stroke-linecap="round"/>
+    <circle cx="-32" cy="318" r="11" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+    <rect x="-38" y="302" width="16" height="6" rx="3" fill="#64748b"/>
+
+    <!-- Collar -->
+    <rect x="-28" y="236" width="58" height="13" rx="6" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
+
+    <!-- Helmet (3/4 shifted visor) -->
+    <rect x="-44" y="158" width="92" height="84" rx="42" fill="url(#helmetGrad)" stroke="#475569" stroke-width="2.6"/>
+    <rect x="-22" y="172" width="68" height="54" rx="25" fill="#475569"/>
+    <rect x="-18" y="176" width="60" height="46" rx="21" fill="url(#visorGold)"/>
+    <path d="M-6,185 C4,179 20,179 30,185" fill="none" stroke="#fef9c3" stroke-width="4" stroke-linecap="round" opacity="0.88"/>
+    <circle cx="-4" cy="196" r="3" fill="#fef9c3" opacity="0.72"/>
+    <rect x="-48" y="192" width="10" height="22" rx="4" fill="#94a3b8" stroke="#475569" stroke-width="1.6"/>
+
+    <text x="0" y="468" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="700" letter-spacing="1">2. 3/4 ACTION VIEW</text>
+  </g>
+
+  <!-- ================= 3. SIDE PROFILE (x=665) ================= -->
+  <g transform="translate(665,0)">
+    <ellipse cx="-2" cy="414" rx="44" ry="8" fill="#020617" opacity="0.55"/>
+
+    <!-- Compact Backpack with Twin Thruster Outlets -->
+    <rect x="-54" y="246" width="32" height="68" rx="10" fill="url(#packGrad)" stroke="#334155" stroke-width="2.4"/>
+    <rect x="-49" y="258" width="14" height="18" rx="3" fill="#94a3b8"/>
+    <!-- Twin nozzles -->
+    <rect x="-50" y="312" width="11" height="10" rx="2" fill="#1e293b"/>
+    <rect x="-36" y="312" width="11" height="10" rx="2" fill="#1e293b"/>
+    <!-- Small thruster indicator dots -->
+    <line x1="-44.5" y1="322" x2="-44.5" y2="334" stroke="#38bdf8" stroke-width="2" stroke-dasharray="3,2"/>
+    <line x1="-30.5" y1="322" x2="-30.5" y2="334" stroke="#38bdf8" stroke-width="2" stroke-dasharray="3,2"/>
+
+    <!-- Leg -->
+    <rect x="-13" y="320" width="26" height="58" rx="11" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.2"/>
+    <rect x="-2" y="346" width="15" height="10" rx="4" fill="#94a3b8"/>
+    <!-- Boot facing right -->
+    <path d="M-16,376 h29 a12,12 0 0 1 12,12 v10 h-41 z" fill="#e2e8f0" stroke="#334155" stroke-width="2.2"/>
+    <rect x="-17" y="395" width="43" height="14" rx="5" fill="#334155"/>
+    <ellipse cx="4" cy="390" rx="14" ry="4" fill="#94a3b8" opacity="0.45"/>
+
+    <!-- Torso -->
+    <rect x="-26" y="246" width="52" height="86" rx="20" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.4"/>
+    <rect x="-25" y="300" width="50" height="11" rx="4" fill="#94a3b8"/>
+
+    <!-- Side Arm -->
+    <path d="M-2,264 L2,314" stroke="#e2e8f0" stroke-width="19" stroke-linecap="round"/>
+    <circle cx="2" cy="320" r="11" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+    <rect x="-6" y="304" width="16" height="6" rx="3" fill="#64748b"/>
+
+    <!-- Collar -->
+    <rect x="-24" y="236" width="48" height="13" rx="6" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
+
+    <!-- Helmet side profile -->
+    <rect x="-42" y="158" width="88" height="84" rx="42" fill="url(#helmetGrad)" stroke="#475569" stroke-width="2.6"/>
+    <!-- Side visor bulge -->
+    <path d="M12,172 C38,172 48,184 48,199 C48,214 38,226 12,226 Z" fill="#475569"/>
+    <path d="M16,176 C36,176 44,186 44,199 C44,212 36,222 16,222 Z" fill="url(#visorGold)"/>
+    <path d="M24,184 C34,186 38,192 38,198" fill="none" stroke="#fef9c3" stroke-width="3.6" stroke-linecap="round" opacity="0.88"/>
+    <circle cx="0" cy="202" r="9" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
+
+    <text x="-4" y="468" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="700" letter-spacing="1">3. SIDE PROFILE</text>
+  </g>
+
+  <!-- ================= 4. BACK VIEW (x=895) ================= -->
+  <g transform="translate(895,0)">
+    <ellipse cx="0" cy="414" rx="46" ry="8" fill="#020617" opacity="0.55"/>
+
+    <!-- Legs -->
+    <rect x="-28" y="322" width="22" height="58" rx="10" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.2"/>
+    <rect x="6" y="322" width="22" height="58" rx="10" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.2"/>
+    <!-- Boots -->
+    <rect x="-31" y="376" width="28" height="24" rx="7" fill="#e2e8f0" stroke="#334155" stroke-width="2.2"/>
+    <rect x="3" y="376" width="28" height="24" rx="7" fill="#e2e8f0" stroke="#334155" stroke-width="2.2"/>
+    <rect x="-32" y="396" width="30" height="14" rx="5" fill="#334155"/>
+    <rect x="2" y="396" width="30" height="14" rx="5" fill="#334155"/>
+    <ellipse cx="-17" cy="390" rx="10" ry="3.5" fill="#94a3b8" opacity="0.45"/>
+    <ellipse cx="17" cy="390" rx="10" ry="3.5" fill="#94a3b8" opacity="0.45"/>
+
+    <!-- Arms -->
+    <path d="M-36,262 L-54,316" stroke="#e2e8f0" stroke-width="19" stroke-linecap="round"/>
+    <path d="M36,262 L54,316" stroke="#e2e8f0" stroke-width="19" stroke-linecap="round"/>
+    <circle cx="-55" cy="322" r="11" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+    <circle cx="55" cy="322" r="11" fill="#94a3b8" stroke="#334155" stroke-width="2"/>
+
+    <!-- Torso -->
+    <rect x="-36" y="246" width="72" height="86" rx="22" fill="url(#suitWhite)" stroke="#475569" stroke-width="2.4"/>
+    <rect x="-35" y="300" width="70" height="11" rx="4" fill="#94a3b8"/>
+
+    <!-- Life-Support Backpack (main focal point) -->
+    <rect x="-32" y="244" width="64" height="72" rx="12" fill="url(#packGrad)" stroke="#334155" stroke-width="2.4"/>
+    <rect x="-24" y="254" width="48" height="28" rx="6" fill="#e2e8f0" stroke="#64748b" stroke-width="1.4"/>
+    <line x1="-16" y1="264" x2="16" y2="264" stroke="#64748b" stroke-width="2"/>
+    <line x1="-16" y1="272" x2="10" y2="272" stroke="#64748b" stroke-width="2"/>
+    <circle cx="16" cy="272" r="3" fill="#38bdf8"/>
+    <!-- Twin thruster nozzle outlets -->
+    <rect x="-23" y="314" width="16" height="12" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+    <rect x="7" y="314" width="16" height="12" rx="3" fill="#1e293b" stroke="#475569" stroke-width="1.2"/>
+    <rect x="-20" y="324" width="10" height="3" rx="1" fill="#38bdf8"/>
+    <rect x="10" y="324" width="10" height="3" rx="1" fill="#38bdf8"/>
+
+    <!-- Collar -->
+    <rect x="-30" y="236" width="60" height="13" rx="6" fill="#94a3b8" stroke="#475569" stroke-width="1.8"/>
+
+    <!-- Helmet back -->
+    <rect x="-46" y="158" width="92" height="84" rx="42" fill="url(#helmetGrad)" stroke="#475569" stroke-width="2.6"/>
+    <path d="M-24,182 C-8,176 8,176 24,182" fill="none" stroke="#94a3b8" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="-12" y="220" width="24" height="8" rx="4" fill="#94a3b8"/>
+
+    <text x="0" y="468" text-anchor="middle" fill="#f1f5f9" font-family="Segoe UI, system-ui, sans-serif" font-size="14" font-weight="700" letter-spacing="1">4. BACK VIEW</text>
+  </g>
+
+  <!-- ================= COLOR PALETTE BAR ================= -->
+  <line x1="48" y1="498" x2="1232" y2="498" stroke="#334155" stroke-width="1.2"/>
+  <text x="48" y="524" fill="#e2e8f0" font-family="Segoe UI, system-ui, sans-serif" font-size="12" font-weight="700" letter-spacing="1.2">MOON-SPECIFIC COLOUR PALETTE (NO MARS-RED / TERRACOTTA)</text>
+
+  <g transform="translate(48,542)" font-family="Consolas, monospace" font-size="11">
+    <g transform="translate(0,0)">
+      <circle cx="18" cy="18" r="16" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Suit White</text>
+      <text x="42" y="30" fill="#94a3b8">#f1f5f9</text>
+    </g>
+    <g transform="translate(148,0)">
+      <circle cx="18" cy="18" r="16" fill="#cbd5e1" stroke="#475569" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Suit Shade</text>
+      <text x="42" y="30" fill="#94a3b8">#cbd5e1</text>
+    </g>
+    <g transform="translate(296,0)">
+      <circle cx="18" cy="18" r="16" fill="#94a3b8" stroke="#475569" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Lunar Dust</text>
+      <text x="42" y="30" fill="#94a3b8">#94a3b8</text>
+    </g>
+    <g transform="translate(444,0)">
+      <circle cx="18" cy="18" r="16" fill="#64748b" stroke="#475569" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Pack / Joints</text>
+      <text x="42" y="30" fill="#94a3b8">#64748b</text>
+    </g>
+    <g transform="translate(592,0)">
+      <circle cx="18" cy="18" r="16" fill="#334155" stroke="#64748b" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Boot Soles</text>
+      <text x="42" y="30" fill="#94a3b8">#334155</text>
+    </g>
+    <g transform="translate(740,0)">
+      <circle cx="18" cy="18" r="16" fill="#f59e0b" stroke="#fef08a" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Visor Gold</text>
+      <text x="42" y="30" fill="#94a3b8">#f59e0b</text>
+    </g>
+    <g transform="translate(888,0)">
+      <circle cx="18" cy="18" r="16" fill="#fef08a" stroke="#f59e0b" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Visor Shine</text>
+      <text x="42" y="30" fill="#94a3b8">#fef08a</text>
+    </g>
+    <g transform="translate(1036,0)">
+      <circle cx="18" cy="18" r="16" fill="#38bdf8" stroke="#e0f2fe" stroke-width="1.5"/>
+      <text x="42" y="15" fill="#f1f5f9">Crest / Puff</text>
+      <text x="42" y="30" fill="#94a3b8">#38bdf8</text>
+    </g>
+  </g>
+</svg>

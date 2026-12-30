@@ -23,6 +23,7 @@ import { getLevelFromXp } from './progression.js';
 import { WORLDS } from './worlds.js';
 import { resolveGameConfig } from './gameRegistry.js';
 import { getTodaySeedKey } from './seed.js';
+import { escapeHtml, safeUrl } from './sanitize.js';
 import { generateFriendCode } from './social.js';
 
 let _root = null;
@@ -406,7 +407,7 @@ export async function loadGlobalLeaderboard() {
                     : `<span class="px-1.5 py-0.5 rounded-sm bg-light-surface-container-high dark:bg-dark-surface-container-high font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">FAILED</span>`;
                 const initial = _esc((r.displayName || 'P').charAt(0).toUpperCase());
                 const avatarHtml = r.photoURL
-                    ? `<img src="${_esc(r.photoURL)}" alt="" class="w-7 h-7 rounded-full object-cover shrink-0 border border-light-outline-variant dark:border-dark-outline-variant" onerror="this.style.display='none'">`
+                    ? `<img src="${_safeUrl(r.photoURL)}" alt="" class="w-7 h-7 rounded-full object-cover shrink-0 border border-light-outline-variant dark:border-dark-outline-variant" onerror="this.style.display='none'">`
                     : `<span class="w-7 h-7 rounded-full bg-light-surface-container-high dark:bg-dark-surface-container-high border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface flex items-center justify-center shrink-0">${initial}</span>`;
                 const accentScore = _taTierMode === 'time_attack_60' ? 'text-solar-amber' : 'text-cosmic-teal';
                 return `<tr class="${rowBg}">
@@ -531,7 +532,7 @@ export async function loadFriendsLeaderboard() {
             return `<article class="p-4 rounded-md ${borderCls} flex items-center justify-between gap-4">
                 <div class="flex items-center gap-4 min-w-0">
                     <span class="font-mono text-mono-lg ${rank === 1 ? 'text-solar-amber' : r.isSelf ? 'text-cosmic-teal' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'} tabular-nums shrink-0">#${rank}</span>
-                    <img src="${_esc(avatar)}" alt="${_esc(r.displayName)}" onerror="this.src='assets/stitch/friends-leaderboard/image_1.png'" class="w-10 h-10 rounded-full object-cover border ${r.isSelf ? 'border-cosmic-teal' : 'border-light-outline-variant dark:border-dark-outline-variant'} shrink-0">
+                    <img src="${_safeUrl(avatar, 'assets/stitch/friends-leaderboard/image_1.png')}" alt="${_esc(r.displayName)}" onerror="this.src='assets/stitch/friends-leaderboard/image_1.png'" class="w-10 h-10 rounded-full object-cover border ${r.isSelf ? 'border-cosmic-teal' : 'border-light-outline-variant dark:border-dark-outline-variant'} shrink-0">
                     <div class="flex flex-col min-w-0">
                         <span class="font-title text-title-md ${r.isSelf ? 'text-cosmic-teal' : 'text-light-on-surface dark:text-dark-on-surface'} truncate">${_esc(r.displayName)}${r.isSelf ? ' (You)' : ''}</span>
                         <span class="text-label-sm ${!r.isSelf && delta < 0 ? 'text-cosmic-teal' : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'}">${deltaText} · Rating ${r.performanceRating || 'C'}</span>
@@ -635,7 +636,7 @@ export async function loadFriendManagement() {
                     const confirming = _pendingRemoveUid === f.uid;
                     return `<div class="py-3 flex flex-wrap items-center justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0">
-                            <img src="${_esc(avatar)}" alt="${_esc(f.displayName || 'Pilot')}" onerror="this.src='assets/stitch/friends/image_1.png'" class="w-10 h-10 rounded-full object-cover border border-cosmic-teal shrink-0">
+                            <img src="${_safeUrl(avatar, 'assets/stitch/friends/image_1.png')}" alt="${_esc(f.displayName || 'Pilot')}" onerror="this.src='assets/stitch/friends/image_1.png'" class="w-10 h-10 rounded-full object-cover border border-cosmic-teal shrink-0">
                             <div class="flex flex-col min-w-0">
                                 <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface truncate">${_esc(f.displayName || 'Space Traveller')}</span>
                                 <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${_esc(f.friendId || '')} · Best ${(f.bestScore || 0).toLocaleString()}</span>
@@ -728,5 +729,9 @@ async function _handleSendFriendRequest() {
 }
 
 function _esc(str) {
-    return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    return escapeHtml(str);
+}
+
+function _safeUrl(url, fallback = '') {
+    return escapeHtml(safeUrl(url, fallback));
 }

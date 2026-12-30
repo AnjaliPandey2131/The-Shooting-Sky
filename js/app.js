@@ -18,9 +18,84 @@ import { CONFIG }                                  from './config.js';
 import { initTheme }                               from './theme.js';
 import { sound }                                   from './audio.js';
 import { applySettingsToDOM }                      from './settings.js';
+import { WORLDS, getWorldById }                    from './worlds.js';
+import { GAME_MODES, getModeById }                 from './modes.js';
 
 let _gameEngine = null;
 let _gameVisible = false;
+
+/**
+ * Strictly localhost-only dev preview detector (`?devWorld=<id>&devMode=<id>`).
+ * Allows testing any of the 5 worlds locally without Firebase Auth, unlock
+ * gates, or Cloudflare Worker deployment. Never activates on deployed hosts.
+ */
+function _getLocalDevPreviewParams() {
+    try {
+        const host = window.location.hostname;
+        if (host !== 'localhost' && host !== '127.0.0.1') return null;
+        const params = new URLSearchParams(window.location.search);
+        const worldParam = params.get('devWorld');
+        if (!worldParam) return null;
+        const world = WORLDS.find(w => w.id === worldParam.toLowerCase());
+        if (!world) return null;
+        const modeParam = (params.get('devMode') || 'classic').toLowerCase();
+        const mode = GAME_MODES.find(m => m.id === modeParam) || GAME_MODES[0];
+        return { worldId: world.id, modeId: mode.id };
+    } catch {
+        return null;
+    }
+}
+
+function _bootLocalDevPreview(preview) {
+    hideLoginScreen();
+    _showGame();
+
+    const startPreviewRun = (worldId, modeId = 'classic') => {
+        const w = getWorldById(worldId);
+        const m = getModeById(modeId);
+        _gameEngine.startGame({
+            worldId: w.id,
+            modeId: m.id,
+            currentStreak: 0,
+            totalGems: 0,
+            skinId: 'cyan',
+            abilityId: 'dash',
+            ownedArtifacts: [],
+            forceTutorial: false
+        });
+        console.info(`[DevPreview] Launched world="${w.id}" (${w.name}) mode="${m.id}" (cloud save disabled)`);
+    };
+
+    _gameEngine = new GameEngine({
+        localDevPreview: true,
+        onReturnToDashboard: () => {
+            // In local preview without auth, return restarts the active world cleanly.
+            startPreviewRun(_gameEngine.activeWorld.id, _gameEngine.activeMode.id);
+        }
+    });
+    _gameEngine.startLoop();
+    startPreviewRun(preview.worldId, preview.modeId);
+
+    window.__ssDevPreview = {
+        loadWorld: (worldId, modeId = preview.modeId) => startPreviewRun(worldId, modeId),
+        listWorlds: () => WORLDS.map(w => w.id),
+        getActive: () => ({ worldId: _gameEngine.activeWorld.id, modeId: _gameEngine.activeMode.id }),
+        triggerAsteroid: () => {
+            if (_gameEngine.activeWorld?.id !== 'moon') return false;
+            return _gameEngine.moonEvents.triggerAsteroidNow();
+        },
+        triggerAbsorption: (craterX) => {
+            if (_gameEngine.activeWorld?.id !== 'moon') return false;
+            return _gameEngine.moonEvents.forcePreviewAbsorption(craterX);
+        },
+        triggerPlasma: (crackX) => {
+            if (_gameEngine.activeWorld?.id !== 'moon') return false;
+            return _gameEngine.moonEvents.forcePreviewPlasma(crackX);
+        },
+        getAsteroidPhase: () => _gameEngine.moonEvents?.asteroid?.phase || 'idle',
+        getMoonEventState: () => _gameEngine.moonEvents?.stateSnapshot || null
+    };
+}
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
 export async function bootApp() {
@@ -35,6 +110,13 @@ export async function bootApp() {
 
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
         document.body.classList.add('has-touch');
+    }
+
+    // Strictly localhost-only world dev preview (`?devWorld=earth|moon|mars|cyber|abyss`)
+    const devPreview = _getLocalDevPreviewParams();
+    if (devPreview) {
+        _bootLocalDevPreview(devPreview);
+        return;
     }
 
     // Show the login screen immediately while Firebase resolves auth state

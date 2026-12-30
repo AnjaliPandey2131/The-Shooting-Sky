@@ -5,8 +5,13 @@
    Region colour palettes are read from CSS custom properties.
    ------------------------------------------------------------- */
 
-// Helper to fetch CSS variable values
+import { WORLDS } from './worlds.js';
+
+// Helper to fetch CSS variable values (safe when DOM is absent)
 function getCssVar(name, fallback) {
+  if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') {
+    return fallback;
+  }
   const root = getComputedStyle(document.documentElement);
   return root.getPropertyValue(name).trim() || fallback;
 }
@@ -170,8 +175,9 @@ export class PlanetLayer extends BackgroundLayer {
       this._regionPlanet[regionName] = this._createPlanet(cfg.size, cfg.baseColor, cfg.lightColor);
     }
     const planetCanvas = this._regionPlanet[regionName];
+    const half = cfg.size / 2;
     ctx.globalAlpha = 0.56;
-    ctx.drawImage(planetCanvas, this.planetX + drift - 75, this.planetY - 75);
+    ctx.drawImage(planetCanvas, this.planetX + drift - half, this.planetY - half);
     // Moon remains generic; could also be region‑specific
     ctx.globalAlpha = 0.22;
     ctx.drawImage(this.moon, this.width * 0.13 - 37, this.height * 0.49 + drift * 0.35 - 37);
@@ -179,16 +185,26 @@ export class PlanetLayer extends BackgroundLayer {
     ctx.restore();
   }
 
-  // Planet visual configuration per region
+  // Planet visual configuration per region (reads all 5 worlds from worlds.js)
   _regionConfig(name) {
-    const map = {
-      earth:   { size: 150, baseColor: '#315f9d', lightColor: '#77a9d8' },
-      mars:    { size: 130, baseColor: '#b04c2a', lightColor: '#ffa45b' },
-      jupiter:{ size: 180, baseColor: '#8b5e3c', lightColor: '#d9c08b' },
-      nebula: { size: 140, baseColor: '#5a2e8e', lightColor: '#9d5bff' },
-      blackhole:{ size: 200, baseColor: '#222222', lightColor: '#444444' }
+    const world = WORLDS.find(w => w.region === name || w.id === name);
+    if (world?.theme) {
+      return {
+        size: world.theme.planetSize,
+        baseColor: world.theme.planetBase,
+        lightColor: world.theme.planetLight
+      };
+    }
+    const legacy = {
+      jupiter:   { size: 180, baseColor: '#8b5e3c', lightColor: '#d9c08b' },
+      nebula:    { size: 140, baseColor: '#5a2e8e', lightColor: '#9d5bff' },
+      blackhole: { size: 200, baseColor: '#222222', lightColor: '#444444' }
     };
-    return map[name] || map['earth'];
+    return legacy[name] || {
+      size: WORLDS[0].theme.planetSize,
+      baseColor: WORLDS[0].theme.planetBase,
+      lightColor: WORLDS[0].theme.planetLight
+    };
   }
 }
 
@@ -279,10 +295,13 @@ export class AmbientLightingLayer extends BackgroundLayer {
     super(width, height);
     this.parallax = 0; // static overlay
   }
-  // regionName like 'earth', 'mars', etc.
+  // regionName matches world region ('earth', 'moon', 'mars', 'cyber', 'abyss') or legacy region
   getGradient(ctx, regionName) {
-    const start = getCssVar(`--region-${regionName}-start`, '#080d20');
-    const end = getCssVar(`--region-${regionName}-end`, '#090b18');
+    const world = WORLDS.find(w => w.region === regionName || w.id === regionName);
+    const fallbackStart = world?.theme?.bgStart || '#080d20';
+    const fallbackEnd = world?.theme?.bgEnd || '#090b18';
+    const start = getCssVar(`--region-${regionName}-start`, fallbackStart);
+    const end = getCssVar(`--region-${regionName}-end`, fallbackEnd);
     const grad = ctx.createLinearGradient(0, 0, 0, this.height);
     grad.addColorStop(0, start);
     grad.addColorStop(1, end);

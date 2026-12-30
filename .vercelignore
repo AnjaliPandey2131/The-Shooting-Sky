@@ -1,0 +1,19 @@
+# Development-only & non-web files excluded from Vercel static deployment
+design-reference/
+documentation/
+functions/
+worker/
+.venv/
+.git/
+.vscode/
+.idea/
+server.js
+firebase.json
+.firebaserc
+firestore.rules
+firestore.rules.trusted-backend
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.log

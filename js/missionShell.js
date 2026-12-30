@@ -17,6 +17,15 @@ import { ACHIEVEMENTS } from './achievements.js';
 import { generateFriendCode } from './social.js';
 import { toggleTheme, getTheme } from './theme.js';
 import { sound } from './audio.js';
+import { escapeHtml } from './sanitize.js';
+import {
+    VALID_ROUTES,
+    ROUTE_PARENTS,
+    parseRouteFromHash,
+    resolveParentRoute,
+    buildParentChain,
+    createNavigationController
+} from './navigation.js';
 import {
     getSocialViewsHTML,
     bindSocialViews,
@@ -49,6 +58,29 @@ let _callbacks = {};
 let _currentRoute = 'dashboard';
 let _lastData = null;
 let _latestSaveUpdate = null;
+
+const _nav = createNavigationController({
+    isShellVisible: () => Boolean(_root && !_root.classList.contains('hidden')),
+    onRender: (route) => _renderRoute(route)
+});
+
+export { VALID_ROUTES, ROUTE_PARENTS, parseRouteFromHash, resolveParentRoute, buildParentChain };
+
+export function getInitialRoute() {
+    return _nav.getInitialRoute();
+}
+
+export function getCurrentRoute() {
+    return _nav.getCurrentRoute();
+}
+
+export function getRouteStack() {
+    return _nav.getRouteStack();
+}
+
+export function navigateBack() {
+    return _nav.navigateBack();
+}
 
 const WORLD_IMAGES = {
     earth: 'assets/stitch/worlds/image_1.png',
@@ -646,13 +678,15 @@ export function initMissionShell(containerEl, callbacks = {}) {
 
     _root.appendChild(shell);
     _bindShellEvents();
+    _nav.bindListeners();
     bindSocialViews(_root, navigateTo);
     bindProgressionViews(_root, _callbacks.onProfileMutated);
     bindSystemViews(_root, {
         onLogout: _callbacks.onLogout,
         onStartTutorial: _callbacks.onStartTutorial
     });
-    navigateTo('dashboard');
+    const initialRoute = _nav.seedInitialHistory();
+    _nav.navigateTo(initialRoute, { fromHistory: true });
     return shell.querySelector('#stitch-legacy-host');
 }
 
@@ -696,10 +730,11 @@ function _stepperHTML(activeStep) {
 }
 
 function _bindShellEvents() {
-    // Route links
+    // Route links (prevent default anchor reload & stop bubbling to parent handlers)
     _root.querySelectorAll('[data-route]').forEach((el) => {
         el.addEventListener('click', (e) => {
             e.preventDefault();
+            e.stopPropagation();
             const route = el.dataset.route;
             navigateTo(route);
             const drawer = _root.querySelector('#ms-mobile-drawer');
@@ -841,7 +876,12 @@ function _bindShellEvents() {
     });
 }
 
-export function navigateTo(route = 'dashboard') {
+export function navigateTo(route = 'dashboard', options = {}) {
+    if (!_root) return;
+    _nav.navigateTo(route, options);
+}
+
+function _renderRoute(route = 'dashboard') {
     if (!_root) return;
     _currentRoute = route;
 
@@ -1063,8 +1103,8 @@ export function updateMissionShellData({ user, profile, recentRuns = [], gameSta
         const unlockedDefs = ACHIEVEMENTS.filter((a) => unlockedIds.includes(a.id)).slice(0, 4);
         badgesGrid.innerHTML = unlockedDefs.length > 0
             ? unlockedDefs.map((a) => `<div class="p-3.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-solar-amber/50 flex flex-col gap-1">
-                <span class="font-title text-title-md text-solar-amber">${a.title}</span>
-                <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${a.desc || ''}</span>
+                <span class="font-title text-title-md text-solar-amber">${escapeHtml(a.title)}</span>
+                <span class="text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">${escapeHtml(a.desc || '')}</span>
             </div>`).join('')
             : `<p class="col-span-2 text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">No badges unlocked yet. Complete runs and missions to earn achievements.</p>`;
     }
@@ -1398,7 +1438,7 @@ export function updateResultSaveState(update = {}) {
                 newlyUnlockedAchievements.forEach((a) => {
                     cards.push(`<div class="p-4 rounded bg-light-surface-container dark:bg-dark-surface-container border border-nebula-violet/50 flex flex-col gap-1">
                         <span class="font-mono text-mono-sm text-light-on-tertiary-container dark:text-dark-tertiary uppercase">Achievement Unlocked</span>
-                        <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${a.title}</span>
+                        <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(a.title)}</span>
                     </div>`);
                 });
             }

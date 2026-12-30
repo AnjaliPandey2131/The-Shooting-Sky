@@ -4,6 +4,9 @@
    ------------------------------------------------------------- */
 
 import { createBackgroundLayers } from './backgroundLayers.js';
+import { WORLDS, getWorldById } from './worlds.js';
+import { MoonBaseEnvironment } from './worlds/moonBase/environment.js';
+
 export class SpaceBackground {
     constructor(width, height) {
         this.width = width;
@@ -11,6 +14,7 @@ export class SpaceBackground {
         this.time = 0;
         // Initialize modular background layers
         this.layers = createBackgroundLayers(width, height);
+        this._moonEnv = new MoonBaseEnvironment(width, height);
         this.currentRegion = 'earth'; // default region
         this.currentWorld = 'earth';  // active unlockable world
         this.windForce = 0;
@@ -24,8 +28,9 @@ export class SpaceBackground {
     }
 
     setWorld(worldId) {
-        const known = ['earth', 'moon', 'mars', 'cyber', 'abyss'];
-        this.currentWorld = known.includes(worldId) ? worldId : 'earth';
+        const world = getWorldById(worldId);
+        this.currentWorld = world.id;
+        this.currentRegion = world.region || world.id;
     }
 
     setWindForce(windForce = 0) {
@@ -34,11 +39,13 @@ export class SpaceBackground {
 
     /**
      * Update the active region for ambient lighting.
-     * @param {string} name - one of 'earth','mars','jupiter','nebula','blackhole'
+     * Supports all 5 world regions plus legacy stage regions.
      */
     setRegion(name) {
-        const known = ['earth', 'mars', 'jupiter', 'nebula', 'blackhole'];
-        this.currentRegion = known.includes(name) ? name : 'earth';
+        const worldRegions = WORLDS.map(w => w.region || w.id);
+        const legacyRegions = ['jupiter', 'nebula', 'blackhole'];
+        const known = [...worldRegions, ...legacyRegions];
+        this.currentRegion = known.includes(name) ? name : getWorldById(this.currentWorld).region;
     }
 
     _createStars(count, minRadius, maxRadius, minSpeed, maxSpeed) {
@@ -109,6 +116,10 @@ export class SpaceBackground {
 
     update(dt) {
         this.time += dt;
+        if (this.currentWorld === 'moon' && this._moonEnv) {
+            this._moonEnv.update(dt);
+            return;
+        }
         if (this.layers && Array.isArray(this.layers)) {
             for (const layer of this.layers) {
                 if (typeof layer.update === 'function') {
@@ -131,18 +142,20 @@ export class SpaceBackground {
     }
 
     draw(ctx, cameraOffset = 0) {
-        const effectiveRegion = this.currentWorld === 'mars'
-            ? 'mars'
-            : (this.currentWorld === 'cyber' ? 'nebula' : this.currentRegion);
+        if (this.currentWorld === 'moon' && this._moonEnv) {
+            this._moonEnv.draw(ctx, cameraOffset);
+            return;
+        }
+        const activeWorldRegion = getWorldById(this.currentWorld).region || this.currentRegion;
         for (let i = 0; i < this.layers.length; i++) {
             const layer = this.layers[i];
-            layer.draw(ctx, cameraOffset, effectiveRegion);
+            layer.draw(ctx, cameraOffset, activeWorldRegion);
         }
         this._drawWorldOverlay(ctx);
     }
 
     _drawWorldOverlay(ctx) {
-        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        const isLight = typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light';
         ctx.save();
 
         if (this.currentWorld === 'earth') {

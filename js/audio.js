@@ -682,6 +682,279 @@ class SoundManager {
     }
 
     /**
+     * Deep, suspenseful lunar emergency warning alarm (Moon Base Asteroid Impact Event).
+     */
+    playAsteroidWarning() {
+        if (this.muted) return;
+        this.ensureAudioContext();
+        if (!this.ctx || this.activeNodes >= this.MAX_NODES) return;
+
+        const now = this.ctx.currentTime;
+        const pulses = [0, 0.65, 1.30];
+        pulses.forEach((delay) => {
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = 'sawtooth';
+            const f = this.ctx.createBiquadFilter();
+            f.type = 'lowpass';
+            f.frequency.setValueAtTime(520, now + delay);
+
+            osc.frequency.setValueAtTime(165, now + delay);
+            osc.frequency.linearRampToValueAtTime(118, now + delay + 0.42);
+            g.gain.setValueAtTime(0.001, now + delay);
+            g.gain.linearRampToValueAtTime(0.11, now + delay + 0.06);
+            g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.45);
+
+            osc.connect(f);
+            f.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now + delay);
+            osc.stop(now + delay + 0.48);
+        });
+    }
+
+    /**
+     * Rising rushing approach sound while the massive asteroid enters.
+     */
+    playAsteroidApproach() {
+        if (this.muted) return;
+        this.ensureAudioContext();
+        if (!this.ctx || this.activeNodes >= this.MAX_NODES) return;
+
+        const t = this.ctx.currentTime;
+        const dur = 0.82;
+        const bufSize = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.setValueAtTime(1.4, t);
+        filter.frequency.setValueAtTime(180, t);
+        filter.frequency.exponentialRampToValueAtTime(1600, t + dur);
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.02, t);
+        g.gain.linearRampToValueAtTime(0.18, t + dur * 0.9);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(t);
+        src.stop(t + dur);
+    }
+
+    /**
+     * Powerful bass-heavy burst/impact boom exactly at asteroid collision.
+     */
+    playAsteroidImpact() {
+        if (this.muted) return;
+        this.ensureAudioContext();
+        if (!this.ctx || this.activeNodes >= this.MAX_NODES) return;
+
+        const t = this.ctx.currentTime;
+
+        // Deep sub-bass drop
+        const sub = this.ctx.createOscillator();
+        const subG = this.ctx.createGain();
+        sub.type = 'sine';
+        sub.frequency.setValueAtTime(125, t);
+        sub.frequency.exponentialRampToValueAtTime(28, t + 0.72);
+        subG.gain.setValueAtTime(0.32, t);
+        subG.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+        sub.connect(subG);
+        subG.connect(this.ctx.destination);
+        sub.start(t);
+        sub.stop(t + 0.88);
+
+        // Filtered explosion burst noise
+        const dur = 0.75;
+        const bufSize = Math.floor(this.ctx.sampleRate * dur);
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const lp = this.ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(1100, t);
+        lp.frequency.exponentialRampToValueAtTime(140, t + dur);
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.24, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+        src.connect(lp);
+        lp.connect(g);
+        g.connect(this.ctx.destination);
+        src.start(t);
+        src.stop(t + dur);
+    }
+
+    /**
+     * Short rocky debris scattering clatter right after fragmentation.
+     */
+    playAsteroidDebris() {
+        if (this.muted) return;
+        this.ensureAudioContext();
+        if (!this.ctx || this.activeNodes >= this.MAX_NODES) return;
+
+        const ticks = [0, 0.08, 0.17, 0.27, 0.39];
+        ticks.forEach((delay, idx) => {
+            const freq = 240 + (idx % 3) * 85;
+            this._makeOsc('triangle', freq, 0.08, 0.09, -90, delay);
+        });
+    }
+
+    /**
+     * Helper guard for Moon Base connected-event sounds so cues cannot stack/spam.
+     */
+    _canPlayPlasmaCue(cueKey, minIntervalMs = 250) {
+        if (this.muted) return false;
+        this.ensureAudioContext();
+        if (!this.ctx || this.activeNodes >= this.MAX_NODES) return false;
+        if (!this._plasmaCueLastAt) this._plasmaCueLastAt = {};
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const prev = this._plasmaCueLastAt[cueKey] || 0;
+        if (now - prev < minIntervalMs) return false;
+        this._plasmaCueLastAt[cueKey] = now;
+        return true;
+    }
+
+    /**
+     * 1. Subtle deep-core rumble during Lunar Core Energy Absorption.
+     */
+    playCoreAbsorption() {
+        if (!this._canPlayPlasmaCue('absorption', 1800)) return;
+        this._makeOsc('sine', 54, 0.14, 2.2, 0, 0);
+        const harmonic = this._makeOsc('triangle', 108, 0.055, 2.0, -6, 0.12);
+        if (harmonic) {
+            harmonic.osc.frequency.exponentialRampToValueAtTime(162, harmonic.start + 1.85);
+        }
+    }
+
+    /**
+     * 2. Low electrical humming drone as lunar ground cracks expand.
+     */
+    playPlasmaHum() {
+        if (!this._canPlayPlasmaCue('hum', 1200)) return;
+        this._makeOsc('sawtooth', 62, 0.045, 1.4, 0, 0);
+        const upper = this._makeOsc('triangle', 124, 0.04, 1.35, 8, 0.04);
+        if (upper) {
+            upper.osc.frequency.exponentialRampToValueAtTime(192, upper.start + 1.25);
+        }
+    }
+
+    /**
+     * 3. Sharp dual-tone sci-fi emergency alert during CORE ENERGY WARNING.
+     */
+    playPlasmaWarning() {
+        if (!this._canPlayPlasmaCue('warning', 1200)) return;
+        [0, 0.42, 0.84].forEach((delay) => {
+            const o = this._makeOsc('triangle', 580, 0.09, 0.24, 0, delay);
+            if (o) o.osc.frequency.linearRampToValueAtTime(840, o.start + 0.18);
+            this._makeOsc('sine', 290, 0.06, 0.24, 0, delay);
+        });
+    }
+
+    /**
+     * 4. Powerful layered electrical discharge blast for vertical plasma burst.
+     */
+    playPlasmaVerticalBurst() {
+        if (!this._canPlayPlasmaCue('burst', 800)) return;
+        const t = this.ctx.currentTime;
+        // Punchy sub discharge
+        const sub = this._makeOsc('sine', 150, 0.26, 0.72, 0, 0);
+        if (sub) sub.osc.frequency.exponentialRampToValueAtTime(34, sub.start + 0.65);
+        // Crackling high-energy surge noise
+        if (this.activeNodes < this.MAX_NODES) {
+            this.activeNodes++;
+            const dur = 0.68;
+            const bufSize = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.Q.setValueAtTime(1.2, t);
+            bp.frequency.setValueAtTime(2200, t);
+            bp.frequency.exponentialRampToValueAtTime(420, t + dur);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.20, t + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(bp);
+            bp.connect(g);
+            g.connect(this._out());
+            src.onended = () => { this.activeNodes = Math.max(0, this.activeNodes - 1); };
+            src.start(t);
+            src.stop(t + dur + 0.02);
+        }
+    }
+
+    /**
+     * 5. Fast travelling electrical whoosh during horizontal plasma sweep.
+     */
+    playPlasmaSweep() {
+        if (!this._canPlayPlasmaCue('sweep', 900)) return;
+        const t = this.ctx.currentTime;
+        const dur = 0.95;
+        if (this.activeNodes < this.MAX_NODES) {
+            this.activeNodes++;
+            const bufSize = Math.floor(this.ctx.sampleRate * dur);
+            const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+            const src = this.ctx.createBufferSource();
+            src.buffer = buf;
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.Q.setValueAtTime(2.6, t);
+            bp.frequency.setValueAtTime(340, t);
+            bp.frequency.exponentialRampToValueAtTime(1950, t + dur * 0.45);
+            bp.frequency.exponentialRampToValueAtTime(280, t + dur);
+            const g = this.ctx.createGain();
+            g.gain.setValueAtTime(0.001, t);
+            g.gain.linearRampToValueAtTime(0.16, t + 0.14);
+            g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+            src.connect(bp);
+            bp.connect(g);
+            g.connect(this._out());
+            src.onended = () => { this.activeNodes = Math.max(0, this.activeNodes - 1); };
+            src.start(t);
+            src.stop(t + dur + 0.02);
+        }
+        const zip = this._makeOsc('triangle', 220, 0.06, 0.72, 0, 0);
+        if (zip) zip.osc.frequency.exponentialRampToValueAtTime(760, zip.start + 0.65);
+    }
+
+    /**
+     * 6. Small electrical crackling ticks during residual energy or shield absorb.
+     */
+    playPlasmaCrackle() {
+        if (!this._canPlayPlasmaCue('crackle', 300)) return;
+        [0, 0.11, 0.24, 0.41].forEach((delay, idx) => {
+            this._makeOsc('triangle', 1200 + idx * 290, 0.045, 0.045, -120, delay);
+        });
+    }
+
+    /**
+     * 7. Gradually fading deep ambience as the crack recovers.
+     */
+    playPlasmaFade() {
+        if (!this._canPlayPlasmaCue('fade', 1200)) return;
+        const low = this._makeOsc('sine', 130, 0.065, 1.4, 0, 0);
+        if (low) low.osc.frequency.exponentialRampToValueAtTime(52, low.start + 1.35);
+    }
+
+    /**
      * Update cooldown timers — call once per frame from game loop.
      * @param {number} dt - delta time in seconds
      */

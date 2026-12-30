@@ -24,7 +24,306 @@ import {
     where
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js';
 
-import { db } from './firebase.js';
+import { db, functions } from './firebase.js';
+import { auth, FIREBASE_ENV } from './firebase.js';
+
+/**
+ * Flip to `true` ONLY AFTER deploying the trusted Cloudflare Worker backend
+ * (and setting `WORKER_API_BASE_URLS` below), plus publishing
+ * `firestore.rules.trusted-backend`.
+ */
+export const USE_TRUSTED_BACKEND = false;
+
+/**
+ * Cloudflare Worker API origins per Firebase environment.
+ * Populate with real deployed HTTPS origins during provisioning (Phase 5).
+ * Do NOT invent placeholder domains or cross-route staging/production traffic.
+ *
+ * For local Wrangler development (`localhost` / `127.0.0.1` ONLY):
+ *   append `?workerApi=http://127.0.0.1:8787` (loopback-only override).
+ */
+export const WORKER_API_BASE_URLS = Object.freeze({
+    staging: '',
+    production: ''
+});
+
+function _isLoopbackHost(hostname) {
+    return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+function _normalizeWorkerOrigin(rawUrl, { requireLoopback = false } = {}) {
+    if (typeof rawUrl !== 'string') return '';
+    const trimmed = rawUrl.trim().replace(/\/+$/, '');
+    if (!trimmed) return '';
+    let parsed;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        return '';
+    }
+    const isLoopback = _isLoopbackHost(parsed.hostname);
+    if (requireLoopback) {
+        if (!isLoopback || (parsed.protocol !== 'http:' && parsed.protocol !== 'https:')) return '';
+    } else {
+        if (parsed.protocol !== 'https:') return '';
+    }
+    if (parsed.username || parsed.password || parsed.search || parsed.hash || parsed.pathname !== '/') {
+        return '';
+    }
+    return parsed.origin;
+}
+
+export function resolveWorkerApiBaseUrl(
+    envName = FIREBASE_ENV,
+    loc = (typeof window !== 'undefined' ? window.location : null)
+) {
+    const safeEnv = envName === 'staging' ? 'staging' : 'production';
+
+    // Allow explicit loopback-only override strictly when running locally.
+    if (loc && _isLoopbackHost(loc.hostname)) {
+        let override = null;
+        try {
+            const params = new URLSearchParams(loc.search || '');
+            override = params.get('workerApi');
+        } catch {
+            override = null;
+        }
+        if (override !== null && override !== '') {
+            const normalizedOverride = _normalizeWorkerOrigin(override, { requireLoopback: true });
+            if (!normalizedOverride) {
+                const err = new Error('Invalid local workerApi override. Use a loopback origin such as http://127.0.0.1:8787.');
+                err.code = 'invalid-argument';
+                throw err;
+            }
+            return normalizedOverride;
+        }
+    }
+
+    const configured = WORKER_API_BASE_URLS[safeEnv];
+    const normalized = _normalizeWorkerOrigin(configured, { requireLoopback: false });
+    if (!normalized) {
+        const err = new Error(`Trusted Worker API origin is not configured for the "${safeEnv}" environment.`);
+        err.code = 'failed-precondition';
+        throw err;
+    }
+    return normalized;
+}
+
+export const WORKER_API_BASE_URL = (() => {
+    try {
+        return resolveWorkerApiBaseUrl(FIREBASE_ENV);
+    } catch {
+        return '';
+    }
+})();
+
+const WORKER_HTTP_STATUS_TO_CODE = Object.freeze({
+    400: 'invalid-argument',
+    401: 'unauthenticated',
+    403: 'permission-denied',
+    404: 'not-found',
+    409: 'aborted',
+    412: 'failed-precondition',
+    429: 'resource-exhausted',
+    503: 'unavailable',
+    504: 'deadline-exceeded'
+});
+
+function _createWorkerError(code, message, httpStatus = 0, apiStatus = '') {
+    const err = new Error(message || 'Unable to reach trusted game server.');
+    err.code = code || 'internal';
+    if (httpStatus) err.status = httpStatus;
+    if (apiStatus) err.apiStatus = apiStatus;
+    return err;
+}
+
+function _mapWorkerErrorMessage(code, httpStatus, serverMessage) {
+    if (code === 'unauthenticated' || httpStatus === 401) {
+        return 'Your session expired. Please sign in again to continue.';
+    }
+    if (code === 'resource-exhausted' || httpStatus === 429) {
+        return serverMessage || 'Too many requests. Please wait a moment and try again.';
+    }
+    if (code === 'already-exists') {
+        return serverMessage || 'This record already exists.';
+    }
+    if (code === 'permission-denied' || httpStatus === 403) {
+        return serverMessage || 'Permission denied.';
+    }
+    if (code === 'invalid-argument' || httpStatus === 400) {
+        return serverMessage || 'Invalid request.';
+    }
+    if (code === 'not-found' || httpStatus === 404) {
+        return serverMessage || 'Requested resource not found.';
+    }
+    if (code === 'aborted' || httpStatus === 409) {
+        return serverMessage || 'Request conflicted with a concurrent update. Please retry.';
+    }
+    if (code === 'failed-precondition' || httpStatus === 412) {
+        return serverMessage || 'Request precondition failed.';
+    }
+    return serverMessage || 'Trusted game server error. Please try again shortly.';
+}
+
+async function _callWorkerApi(endpointPath, payload = {}) {
+    const baseUrl = resolveWorkerApiBaseUrl(FIREBASE_ENV);
+    const currentUser = auth?.currentUser;
+    if (!currentUser || typeof currentUser.getIdToken !== 'function') {
+        throw _createWorkerError('unauthenticated', 'Please sign in to continue.', 401, 'UNAUTHENTICATED');
+    }
+
+    let idToken;
+    try {
+        idToken = await currentUser.getIdToken();
+    } catch {
+        throw _createWorkerError(
+            'unauthenticated',
+            'Your session expired. Please sign in again to continue.',
+            401,
+            'UNAUTHENTICATED'
+        );
+    }
+    if (!idToken || typeof idToken !== 'string') {
+        throw _createWorkerError(
+            'unauthenticated',
+            'Your session expired. Please sign in again to continue.',
+            401,
+            'UNAUTHENTICATED'
+        );
+    }
+
+    let response;
+    try {
+        response = await fetch(`${baseUrl}${endpointPath}`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify(payload ?? {})
+        });
+    } catch {
+        throw _createWorkerError(
+            'unavailable',
+            'Unable to reach trusted game server. Please check your connection and try again.',
+            0,
+            'UNAVAILABLE'
+        );
+    }
+
+    let data = null;
+    try {
+        const text = await response.text();
+        data = text ? JSON.parse(text) : null;
+    } catch {
+        data = null;
+    }
+
+    if (!response.ok || (data && data.ok === false)) {
+        const errObj = data && typeof data === 'object' ? data.error : null;
+        const rawCode = typeof errObj?.code === 'string' && errObj.code ? errObj.code : '';
+        const code = rawCode || WORKER_HTTP_STATUS_TO_CODE[response.status] || 'internal';
+        const apiStatus = typeof errObj?.status === 'string' ? errObj.status : '';
+        const serverMsg = typeof errObj?.message === 'string' ? errObj.message : '';
+        throw _createWorkerError(
+            code,
+            _mapWorkerErrorMessage(code, response.status, serverMsg),
+            response.status,
+            apiStatus
+        );
+    }
+
+    if (!data || typeof data !== 'object') {
+        throw _createWorkerError(
+            'internal',
+            'Received an invalid response from the trusted game server.',
+            response.status,
+            'INTERNAL'
+        );
+    }
+
+    return data;
+}
+
+/**
+ * Starts a server-signed game session and returns { ok, runId, mode, worldId, seedKey, rulesetVersion }.
+ * Throws explicitly on unauthenticated / network / server errors.
+ */
+export async function startTrustedGameSession(mode = 'classic', worldId = 'earth') {
+    return _callWorkerApi('/api/startGameSession', { mode, worldId });
+}
+
+/**
+ * Submits a finished run to the trusted Cloudflare Worker backend.
+ * Throws explicit typed errors — callers MUST NOT mark rewards saved on error.
+ */
+export async function submitGameRunViaBackend(runData = {}) {
+    try {
+        return await _callWorkerApi('/api/submitGameRun', runData);
+    } catch (err) {
+        const code = err?.code || 'internal';
+        const friendly = new Error(
+            code === 'unauthenticated'
+                ? 'Your session expired. Please sign in again to save results.'
+                : code === 'invalid-argument'
+                    ? `Run rejected by server validation: ${err.message}`
+                    : code === 'already-exists'
+                        ? 'This run was already recorded.'
+                        : (err?.message || 'Unable to reach trusted game server.')
+        );
+        friendly.code = code;
+        if (err?.status) friendly.status = err.status;
+        if (err?.apiStatus) friendly.apiStatus = err.apiStatus;
+        throw friendly;
+    }
+}
+
+/* ── Feature-Flagged Trusted Backend Wrappers (Economy & Social) ───────────
+   Only invoked when `USE_TRUSTED_BACKEND === true` (never falls back to
+   client-direct Firestore writes on error). */
+export async function claimDailyRewardViaBackend() {
+    return _callWorkerApi('/api/claimDailyReward', {});
+}
+
+export async function unlockSkinViaBackend(skinId) {
+    return _callWorkerApi('/api/unlockSkin', { skinId });
+}
+
+export async function unlockAbilityViaBackend(abilityId) {
+    return _callWorkerApi('/api/unlockAbility', { abilityId });
+}
+
+export async function updateProfileViaBackend(updates = {}) {
+    return _callWorkerApi('/api/updateProfile', updates);
+}
+
+export async function sendFriendRequestViaBackend(receiverUid) {
+    return _callWorkerApi('/api/sendFriendRequest', { receiverUid });
+}
+
+export async function acceptFriendRequestViaBackend(requestId) {
+    return _callWorkerApi('/api/acceptFriendRequest', { requestId });
+}
+
+export async function declineFriendRequestViaBackend(requestId) {
+    return _callWorkerApi('/api/declineFriendRequest', { requestId });
+}
+
+export async function cancelFriendRequestViaBackend(requestId) {
+    return _callWorkerApi('/api/cancelFriendRequest', { requestId });
+}
+
+export async function removeFriendViaBackend(partnerUid) {
+    return _callWorkerApi('/api/removeFriend', { partnerUid });
+}
+
+export async function assignFriendIdViaBackend() {
+    return _callWorkerApi('/api/assignFriendId', {});
+}
+
+export async function lookupFriendByCodeViaBackend(friendId) {
+    return _callWorkerApi('/api/lookupFriendByCode', { friendId });
+}
 import { computeUnlockedWorlds } from './worlds.js';
 import { createFreshDailyMissions, evaluateDailyMissions, evaluateWeeklyMissions, getIsoWeekKey, SEASONAL_EVENT } from './missions.js';
 import { calculateRunXp, getLevelFromXp } from './progression.js';
@@ -89,7 +388,7 @@ export async function createOrUpdateUser(firebaseUser) {
 
     if (!snap.exists()) {
         // First time — seed empty profile with permanent unique Friend ID
-        const friendId = generateFriendCode(firebaseUser.uid, firebaseUser.displayName);
+        const friendId = USE_TRUSTED_BACKEND ? '' : generateFriendCode(firebaseUser.uid, firebaseUser.displayName);
         await setDoc(ref, {
             uid:               firebaseUser.uid,
             displayName:       firebaseUser.displayName || 'Space Traveller',
@@ -116,6 +415,13 @@ export async function createOrUpdateUser(firebaseUser) {
             unlockedSkins:     ['cyan'],
             dailyMissions:     createFreshDailyMissions(_formatLocalDate(new Date()))
         });
+        if (USE_TRUSTED_BACKEND) {
+            try {
+                await assignFriendIdViaBackend();
+            } catch (err) {
+                console.warn('[DB] assignFriendId deferred (retry on next login):', err?.message || err);
+            }
+        }
     } else {
         // Subsequent logins — preserve saved custom displayName & assign permanent friendId if missing
         const existing = snap.data();
@@ -125,10 +431,17 @@ export async function createOrUpdateUser(firebaseUser) {
             photoURL:    firebaseUser.photoURL    || existing.photoURL,
             lastLoginAt: serverTimestamp()
         };
-        if (!existing.friendId) {
+        if (!existing.friendId && !USE_TRUSTED_BACKEND) {
             updates.friendId = generateFriendCode(firebaseUser.uid, existing.displayName || firebaseUser.displayName);
         }
         await updateDoc(ref, updates);
+        if (!existing.friendId && USE_TRUSTED_BACKEND) {
+            try {
+                await assignFriendIdViaBackend();
+            } catch (err) {
+                console.warn('[DB] assignFriendId deferred (retry on next login):', err?.message || err);
+            }
+        }
     }
 }
 
@@ -408,6 +721,9 @@ export async function fetchXpLeaderboard(limitCount = 20) {
  *           survivalTime, stageWiseCoinAnalytics, gameStatus }} runData
  */
 export async function saveGameRun(uid, runData) {
+    if (USE_TRUSTED_BACKEND) {
+        return submitGameRunViaBackend(runData);
+    }
     const {
         runId: providedRunId   = null,
         score                  = 0,
@@ -813,7 +1129,7 @@ export async function saveGameRun(uid, runData) {
     }
 
     // Contribute bounded coins to Global Community Challenge (non-fatal)
-    await contributeToCommunityGoal(roundedCoins);
+    await contributeToCommunityGoal(roundedCoins, runId, uid);
 
     return {
         runId,
@@ -853,6 +1169,19 @@ export async function fetchFilteredGameRuns(uid, gameId, maxRows = 12) {
 
 // ── Claim 7-Day Daily Reward (idempotent per local YYYY-MM-DD) ────────────────
 export async function claimDailyReward(uid) {
+    if (USE_TRUSTED_BACKEND) {
+        const res = await claimDailyRewardViaBackend();
+        if (res?.alreadyClaimed || !res?.claimed) {
+            throw new Error('Already claimed today');
+        }
+        return {
+            claimedDay: res.streakDay,
+            reward: res.reward,
+            totalCoins: res.totalCoins,
+            totalGems: res.totalGems,
+            dailyRewardState: res.dailyRewardState
+        };
+    }
     return runTransaction(db, async tx => {
         const snap = await tx.get(userRef(uid));
         if (!snap.exists()) throw new Error('Profile not found');
@@ -890,6 +1219,14 @@ export async function claimDailyReward(uid) {
 
 // ── Unlock & equip Character Ability (Armory) ─────────────────────────────────
 export async function unlockAndEquipAbility(uid, abilityId, cost) {
+    if (USE_TRUSTED_BACKEND) {
+        const res = await unlockAbilityViaBackend(abilityId);
+        return {
+            totalCoins: res.totalCoins,
+            unlockedAbilities: res.unlockedAbilities,
+            selectedAbility: res.abilityId
+        };
+    }
     return runTransaction(db, async tx => {
         const snap = await tx.get(userRef(uid));
         if (!snap.exists()) throw new Error('Profile not found');
@@ -916,6 +1253,9 @@ export async function unlockAndEquipAbility(uid, abilityId, cost) {
 }
 
 export async function equipAbility(uid, abilityId) {
+    if (USE_TRUSTED_BACKEND) {
+        return updateProfileViaBackend({ selectedAbility: abilityId });
+    }
     await updateDoc(userRef(uid), { selectedAbility: abilityId });
 }
 
@@ -1002,11 +1342,26 @@ export async function syncPublicProfile(uid, profile = {}, latestGameScore = nul
     }
 }
 
+// In-memory client-side spam throttle (complements server/rules checks)
+const _friendLookupTimestamps = [];
+const _friendRequestTimestamps = [];
+
+function _enforceRateWindow(arr, maxCount, windowMs, msg) {
+    const now = Date.now();
+    while (arr.length && (now - arr[0]) > windowMs) arr.shift();
+    if (arr.length >= maxCount) throw new Error(msg);
+    arr.push(now);
+}
+
 export async function findPlayerByFriendId(rawFriendId) {
+    if (USE_TRUSTED_BACKEND) {
+        return lookupFriendByCodeViaBackend(rawFriendId);
+    }
     const code = normalizeFriendCode(rawFriendId);
-    if (!code || code.length < 5) {
+    if (!code || code.length < 5 || !/^SS-[A-Z0-9]{4,10}$/.test(code)) {
         throw new Error('Invalid Friend ID. Example: SS-ANJALI82');
     }
+    _enforceRateWindow(_friendLookupTimestamps, 10, 60_000, 'Too many searches. Please wait a moment.');
 
     const q = query(publicProfilesCol(), where('friendId', '==', code), limit(1));
     const snap = await getDocs(q);
@@ -1033,10 +1388,14 @@ export async function findPlayerByFriendId(rawFriendId) {
 }
 
 export async function sendFriendRequest(senderProfile, receiverPublic) {
+    if (USE_TRUSTED_BACKEND) {
+        return sendFriendRequestViaBackend(receiverPublic?.uid);
+    }
     const senderUid = senderProfile.uid;
     const receiverUid = receiverPublic.uid;
     if (!senderUid || !receiverUid) throw new Error('Invalid player account.');
     if (senderUid === receiverUid) throw new Error('You cannot send a friend request to yourself.');
+    _enforceRateWindow(_friendRequestTimestamps, 10, 60 * 60_000, 'Friend request limit reached. Please try again later.');
 
     // Check if already friends
     const fId = getFriendshipId(senderUid, receiverUid);
@@ -1045,11 +1404,20 @@ export async function sendFriendRequest(senderProfile, receiverPublic) {
         throw new Error('You are already friends with this player.');
     }
 
-    // Check if request already sent
+    // Check if request already sent (or recently declined)
     const reqId = getFriendRequestId(senderUid, receiverUid);
     const reqSnap = await getDoc(friendRequestRef(reqId));
-    if (reqSnap.exists() && reqSnap.data().status === 'pending') {
-        throw new Error('Request already pending.');
+    if (reqSnap.exists()) {
+        const rd = reqSnap.data();
+        if (rd.status === 'pending') {
+            throw new Error('Request already pending.');
+        }
+        if (rd.status === 'declined') {
+            const updMs = rd.updatedAt?.toMillis?.() || 0;
+            if (updMs && (Date.now() - updMs) < 24 * 60 * 60 * 1000) {
+                throw new Error('Please wait 24 hours before re-sending a declined request.');
+            }
+        }
     }
 
     // Check if reverse request was already received from them
@@ -1085,27 +1453,50 @@ export async function fetchFriendRequests(uid) {
     return { received, sent };
 }
 
-export async function acceptFriendRequest(req) {
+export async function acceptFriendRequest(req, actorUid = null) {
+    if (USE_TRUSTED_BACKEND) {
+        return acceptFriendRequestViaBackend(req?.requestId);
+    }
+    if (!req?.requestId || !req?.senderUid || !req?.receiverUid) {
+        throw new Error('Invalid friend request.');
+    }
+    if (actorUid && actorUid !== req.receiverUid) {
+        throw new Error('Only the intended receiver can accept this request.');
+    }
     const friendshipId = getFriendshipId(req.senderUid, req.receiverUid);
     const [userA, userB] = [String(req.senderUid), String(req.receiverUid)].sort();
+    const reqRef = friendRequestRef(req.requestId);
+    const fRef = friendshipRef(friendshipId);
 
-    await updateDoc(friendRequestRef(req.requestId), {
-        status: 'accepted',
-        updatedAt: serverTimestamp()
-    });
-
-    await setDoc(friendshipRef(friendshipId), {
-        friendshipId,
-        userA,
-        userB,
-        users: [userA, userB],
-        requestId: req.requestId,
-        status: 'accepted',
-        createdAt: serverTimestamp()
+    // Atomic transaction guarantees request status and friendship record never drift
+    await runTransaction(db, async (tx) => {
+        const reqSnap = await tx.get(reqRef);
+        if (!reqSnap.exists()) throw new Error('Friend request no longer exists.');
+        const rd = reqSnap.data();
+        if (rd.status !== 'pending') throw new Error('This friend request is no longer pending.');
+        if (actorUid && rd.receiverUid !== actorUid) {
+            throw new Error('Only the intended receiver can accept this request.');
+        }
+        tx.update(reqRef, {
+            status: 'accepted',
+            updatedAt: serverTimestamp()
+        });
+        tx.set(fRef, {
+            friendshipId,
+            userA,
+            userB,
+            users: [userA, userB],
+            requestId: req.requestId,
+            status: 'accepted',
+            createdAt: serverTimestamp()
+        });
     });
 }
 
 export async function declineFriendRequest(requestId) {
+    if (USE_TRUSTED_BACKEND) {
+        return declineFriendRequestViaBackend(requestId);
+    }
     await updateDoc(friendRequestRef(requestId), {
         status: 'declined',
         updatedAt: serverTimestamp()
@@ -1113,6 +1504,9 @@ export async function declineFriendRequest(requestId) {
 }
 
 export async function cancelFriendRequest(requestId) {
+    if (USE_TRUSTED_BACKEND) {
+        return cancelFriendRequestViaBackend(requestId);
+    }
     await deleteDoc(friendRequestRef(requestId));
 }
 
@@ -1129,6 +1523,9 @@ export async function fetchMyFriends(uid) {
 }
 
 export async function removeFriend(uid, partnerUid) {
+    if (USE_TRUSTED_BACKEND) {
+        return removeFriendViaBackend(partnerUid);
+    }
     const fId = getFriendshipId(uid, partnerUid);
     await deleteDoc(friendshipRef(fId));
 }
@@ -1254,23 +1651,32 @@ export async function fetchCommunityGoal() {
     }
 }
 
-export async function contributeToCommunityGoal(coinsEarned) {
+export async function contributeToCommunityGoal(coinsEarned, runId = null, uid = null) {
     const bounded = Math.max(0, Math.min(500, Math.floor(coinsEarned || 0)));
     try {
-        const snap = await getDoc(communityRef());
-        if (!snap.exists()) {
-            await setDoc(communityRef(), {
-                totalCoins: bounded,
-                totalRuns: 1,
-                updatedAt: serverTimestamp()
-            });
-        } else {
-            await updateDoc(communityRef(), {
-                totalCoins: increment(bounded),
-                totalRuns: increment(1),
-                updatedAt: serverTimestamp()
-            });
-        }
+        await runTransaction(db, async (tx) => {
+            const cRef = communityRef();
+            const contribRef = (runId && uid)
+                ? doc(db, 'community', 'cosmic_surge_s1', 'contributions', `${uid}_${runId}`)
+                : null;
+            const [snap, contribSnap] = await Promise.all([
+                tx.get(cRef),
+                contribRef ? tx.get(contribRef) : Promise.resolve(null)
+            ]);
+            if (contribSnap && contribSnap.exists()) return; // duplicate run guard
+            if (contribRef) {
+                tx.set(contribRef, { uid, runId, coinsContributed: bounded, createdAt: serverTimestamp() });
+            }
+            if (!snap.exists()) {
+                tx.set(cRef, { totalCoins: bounded, totalRuns: 1, updatedAt: serverTimestamp() });
+            } else {
+                tx.update(cRef, {
+                    totalCoins: (snap.data().totalCoins || 0) + bounded,
+                    totalRuns: (snap.data().totalRuns || 0) + 1,
+                    updatedAt: serverTimestamp()
+                });
+            }
+        });
     } catch (err) {
         console.warn('[DB] Community contribution skipped:', err.message);
     }
@@ -1278,6 +1684,9 @@ export async function contributeToCommunityGoal(coinsEarned) {
 
 // ── Save selected world ───────────────────────────────────────────────────────
 export async function saveSelectedWorld(uid, worldId) {
+    if (USE_TRUSTED_BACKEND) {
+        return updateProfileViaBackend({ selectedWorld: worldId });
+    }
     try {
         await updateDoc(userRef(uid), { selectedWorld: worldId });
     } catch (err) {
@@ -1287,6 +1696,14 @@ export async function saveSelectedWorld(uid, worldId) {
 
 // ── Unlock & equip Stickman skin (Armory) ─────────────────────────────────────
 export async function unlockAndEquipSkin(uid, skinId, cost) {
+    if (USE_TRUSTED_BACKEND) {
+        const res = await unlockSkinViaBackend(skinId);
+        return {
+            totalCoins: res.totalCoins,
+            unlockedSkins: res.unlockedSkins,
+            selectedSkin: res.skinId
+        };
+    }
     return runTransaction(db, async tx => {
         const snap = await tx.get(userRef(uid));
         if (!snap.exists()) throw new Error('Profile not found');
@@ -1315,11 +1732,17 @@ export async function unlockAndEquipSkin(uid, skinId, cost) {
 }
 
 export async function equipSkin(uid, skinId) {
+    if (USE_TRUSTED_BACKEND) {
+        return updateProfileViaBackend({ selectedSkin: skinId });
+    }
     await updateDoc(userRef(uid), { selectedSkin: skinId });
 }
 
 // ── Update custom Gamer Tag / Display Name ────────────────────────────────────
 export async function updatePlayerDisplayName(uid, newName) {
+    if (USE_TRUSTED_BACKEND) {
+        return updateProfileViaBackend({ displayName: newName });
+    }
     await updateDoc(userRef(uid), { displayName: newName });
     for (const modeKey of ['classic', 'time_attack', 'challenge']) {
         const ref = leaderboardRef(uid, modeKey);

@@ -22,7 +22,7 @@ import { CoinManager } from './coins.js';
 import { EnergyManager } from './energy.js';
 import { RageBaitCoinManager } from './rageBaitCoin.js';
 import { SpaceBackground } from './spaceBackground.js';
-import { saveGameRun } from './db.js';
+import { saveGameRun, USE_TRUSTED_BACKEND, startTrustedGameSession } from './db.js';
 import { getCurrentUser } from './auth.js';
 import { toggleTheme } from './theme.js';
 import { PowerUpManager } from './powerups.js';
@@ -40,6 +40,7 @@ import { GhostManager, loadLocalBestGhost, saveLocalBestGhost } from './ghost.js
 import { createSeededRng, getTodaySeedKey } from './seed.js';
 import { DragonAttackManager } from './dragonAttack.js';
 import { SpaceExpeditionMode, isExpeditionMode } from './spaceExpedition.js';
+import { MoonEventCoordinator } from './worlds/moonBase/eventCoordinator.js';
 
 export const GAME_STATE = {
     MENU: 0,
@@ -59,6 +60,7 @@ export class GameEngine {
         this._onReturnToDashboardCb = options.onReturnToDashboard || null;
         this._onShowResultCb = options.onShowResult || null;
         this._onResultSaveUpdateCb = options.onResultSaveUpdate || null;
+        this._localDevPreview = Boolean(options.localDevPreview);
 
         this.canvas = document.getElementById('gameCanvas');
         this.ctx = this.canvas.getContext('2d');
@@ -83,6 +85,7 @@ export class GameEngine {
         this.ghost = new GhostManager();
         this.expedition = new SpaceExpeditionMode();
         this.dragons = new DragonAttackManager();
+        this.moonEvents = new MoonEventCoordinator();
         this._challengeExtraSpawnTimer = 0;
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
@@ -550,7 +553,9 @@ export class GameEngine {
         this._resumeFromPause(true);
         this._setTouchControlsVisible(false);
         this.ui._hudCache = {};
+        this._historyGuardActive = false;
         this.rageBait.reset(sound);
+        this.moonEvents.reset();
         this.ui.showStartScreen();
     }
 
@@ -582,8 +587,38 @@ export class GameEngine {
         if (runOptions) {
             this._lastRunOptions = runOptions;
         }
-        this.settings = loadSettings();
         const opts = this._lastRunOptions || {};
+        if (USE_TRUSTED_BACKEND && !this._localDevPreview) {
+            this._startTrustedSessionAndBegin(opts);
+            return;
+        }
+        this._beginGameLoopWithRunId(opts, null);
+    }
+
+    async _startTrustedSessionAndBegin(opts) {
+        if (this._startingTrustedSession) return;
+        this._startingTrustedSession = true;
+        const mode = getModeById(opts.modeId || getSavedModeId());
+        const world = getWorldById(opts.worldId || getSavedWorldId());
+        try {
+            const session = await startTrustedGameSession(mode.id, world.id);
+            if (!session || typeof session.runId !== 'string' || !session.runId.trim()) {
+                throw new Error('Server did not return a valid session runId.');
+            }
+            this._startingTrustedSession = false;
+            this._beginGameLoopWithRunId(opts, session.runId);
+        } catch (err) {
+            this._startingTrustedSession = false;
+            const msg = err?.message || 'Unable to start verified game session. Please check your connection and sign in.';
+            console.error('[TrustedBackend] Fail-closed: game start blocked:', msg);
+            if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+                window.alert(`Unable to start ranked session: ${msg}`);
+            }
+        }
+    }
+
+    _beginGameLoopWithRunId(opts, serverRunId) {
+        this.settings = loadSettings();
         this.activeWorld = getWorldById(opts.worldId || getSavedWorldId());
         this.activeMode = getModeById(opts.modeId || getSavedModeId());
         this.activeSkinId = opts.skinId || getSavedSkinId();
@@ -600,9 +635,9 @@ export class GameEngine {
         this.nearMissCount = 0;
         this.floatingTexts = [];
         this._lastRunPayload = null;
-        this._currentRunId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+        this._currentRunId = serverRunId || ((typeof crypto !== 'undefined' && crypto.randomUUID)
             ? crypto.randomUUID()
-            : `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            : `run_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
         this._currentRunStartedAt = Date.now();
 
         if (this._isTouchDevice()) {
@@ -619,8 +654,8 @@ export class GameEngine {
         this.particles.reset();
         this.player.reset();
         this.platform.reset();
-        this.floatingPlatforms.reset();
         const seedRng = this.activeMode.id === 'daily_seed' ? createSeededRng(getTodaySeedKey()) : null;
+        this.floatingPlatforms.reset(seedRng);
         this.difficulty.reset(seedRng);
         this.ghost.reset(null);
         this.coins.reset();
@@ -630,6 +665,7 @@ export class GameEngine {
         this.boss.reset();
         this.artifacts.reset();
         this.dragons.reset();
+        this.moonEvents.reset(seedRng);
         this._challengeExtraSpawnTimer = 0;
         this.availableGems = Math.max(0, Math.floor(opts.totalGems || 0));
         this.gemsSpentThisRun = 0;
@@ -640,7 +676,12 @@ export class GameEngine {
         this.ui.updateGemHUD(this.availableGems);
         this.ui.updateComboHUD(0);
         this.ui.updateBossHUD(null);
+        this.platform.setTheme(this.activeWorld.theme);
+        this.platform.setWorld(this.activeWorld.id);
+        this.floatingPlatforms.setTheme(this.activeWorld.theme);
+        this.floatingPlatforms.setWorld(this.activeWorld.id);
         this.spaceBackground.setWorld(this.activeWorld.id);
+        this.spaceBackground.setRegion(this.activeWorld.region || this.activeWorld.id);
         this.spaceBackground.setWindForce(0);
         this.energy.reset({
             energyDrainMult: this.activeMode.energyDrainMult,
@@ -692,9 +733,11 @@ export class GameEngine {
         this.state = GAME_STATE.REVIVE;
         this.pendingDeathReason = reason;
         this.reviveTimer = 5.0;
+        this.player.damageTimer = 0.55;
         this._clearTouchInputs();
         this._setTouchControlsVisible(false);
         this.rageBait.reset(sound);
+        this.moonEvents.reset();
         sound.playImpact();
         this._triggerShake(8, 0.25);
 
@@ -837,7 +880,9 @@ export class GameEngine {
         this._clearTouchInputs();
         this._setTouchControlsVisible(false);
         this.rageBait.reset(sound);
+        this.moonEvents.reset();
         this.deathCause = reason;
+        this.player.damageTimer = 0.55;
         this._triggerShake(10, 0.35);
 
         sound.playWomp();
@@ -950,6 +995,11 @@ export class GameEngine {
         };
 
         try {
+            if (this._localDevPreview) {
+                setSaveStatus('Local Dev Preview — cloud save skipped', true);
+                this._onResultSaveUpdateCb?.({ status: 'skipped', runData });
+                return;
+            }
             const user = getCurrentUser();
             if (!user) {
                 setSaveStatus('Sign in required to save cloud progress.', false);
@@ -957,7 +1007,14 @@ export class GameEngine {
             }
             setSaveStatus('Saving run to cloud…', true);
 
-            const res = await saveGameRun(user.uid, runData);
+            const payloadWithRunId = {
+                ...runData,
+                runId: runData?.runId || this._currentRunId || ''
+            };
+            if (USE_TRUSTED_BACKEND && !payloadWithRunId.runId) {
+                throw new Error('Missing server-issued session runId. Result was not submitted.');
+            }
+            const res = await saveGameRun(user.uid, payloadWithRunId);
             const { isNewBest, xpEarned, leveledUp, newLevel, newlyUnlockedAchievements } = res;
             this._runSaved = true;
             if (isNewBest || !loadLocalBestGhost()) {
@@ -1009,14 +1066,48 @@ export class GameEngine {
     startLoop() {
         if (this._rafId) cancelAnimationFrame(this._rafId);
         this._lastDt = 1 / 60;
+        this.lastFrameTime = 0;
+        this._consecutiveLoopErrors = 0;
+        this._loopRunning = true;
         const loop = (timestamp) => {
+            if (!this._loopRunning) return;
             if (!this.lastFrameTime) this.lastFrameTime = timestamp;
-            const dt = Math.min((timestamp - this.lastFrameTime) / 1000, 0.1);
+            const rawDt = (timestamp - this.lastFrameTime) / 1000;
+            const dt = Number.isFinite(rawDt) && rawDt >= 0 ? Math.min(rawDt, 0.1) : 1 / 60;
             this.lastFrameTime = timestamp;
             this._lastDt = dt;
 
-            this.update(dt);
-            this.draw();
+            try {
+                this.update(dt);
+                this.draw();
+                this._consecutiveLoopErrors = 0;
+            } catch (err) {
+                this._consecutiveLoopErrors++;
+                if (this._consecutiveLoopErrors <= 5 || this._consecutiveLoopErrors % 60 === 0) {
+                    console.error(
+                        `[GameEngine] Loop frame error (#${this._consecutiveLoopErrors}, state=${this.state}, mode=${this.activeMode?.id || 'n/a'}):`,
+                        err
+                    );
+                }
+                if (this._consecutiveLoopErrors === 3) {
+                    const toast = document.createElement('div');
+                    toast.className = 'save-error-toast';
+                    toast.textContent = '⚠ A graphics/update hiccup occurred. Trying to keep your run active…';
+                    document.body.appendChild(toast);
+                    setTimeout(() => toast.remove(), 4500);
+                } else if (this._consecutiveLoopErrors === 10 && !this.isPaused && (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.EXPEDITION)) {
+                    // Stop broken frames from mutating state indefinitely while keeping session intact
+                    this.isPaused = true;
+                    this._clearTouchInputs?.();
+                    this._setTouchControlsVisible?.(false);
+                    this._showPauseMessage?.();
+                    const toast = document.createElement('div');
+                    toast.className = 'save-error-toast';
+                    toast.textContent = '⚠ Game paused due to repeated frame errors. Resume or Restart to continue.';
+                    document.body.appendChild(toast);
+                    setTimeout(() => toast.remove(), 5500);
+                }
+            }
 
             this._rafId = requestAnimationFrame(loop);
         };
@@ -1069,8 +1160,7 @@ export class GameEngine {
                 this.ui.showHUD();
                 this._setTouchControlsVisible(true);
                 this.cameraOffset = 0;
-                const regionMap = ['earth','mars','jupiter','nebula','blackhole'];
-                this.spaceBackground.setRegion(regionMap[this.difficulty.currentStageIndex] || 'earth');
+                this.spaceBackground.setRegion(this.activeWorld.region || this.activeWorld.id);
             }
             return;
         }
@@ -1160,8 +1250,7 @@ export class GameEngine {
 
             if (this.difficulty.levelJustChanged) {
                 this.ui.triggerLevelBanner(this.difficulty.currentStage);
-                const regionMap = ['earth','mars','jupiter','nebula','blackhole'];
-                this.spaceBackground.setRegion(regionMap[this.difficulty.currentStageIndex] || 'earth');
+                this.spaceBackground.setRegion(this.activeWorld.region || this.activeWorld.id);
             }
 
             const scoreMultiplier = (1 + (this.difficulty.currentStageIndex * 0.5))
@@ -1252,6 +1341,25 @@ export class GameEngine {
                 }
             }
 
+            // Moon Base Exclusive: Connected Cosmic Survival Events (Asteroid -> Absorption -> Plasma)
+            if (this.activeWorld.id === 'moon') {
+                const moonRes = this.moonEvents.update(
+                    dt,
+                    this.difficulty.survivalTime,
+                    playerHitbox,
+                    this.energy,
+                    sound,
+                    this.activeWorld.id
+                );
+                if (moonRes.shake) {
+                    this._triggerShake(moonRes.shake.intensity, moonRes.shake.duration);
+                }
+                if (moonRes.hitPlayer && !this.energy.shieldActive) {
+                    this.gameOver(moonRes.hitCause || 'Defeated by a Lunar Core Event!');
+                    return;
+                }
+            }
+
             this.rageBait.update(
                 dt,
                 this.difficulty.survivalTime,
@@ -1291,10 +1399,12 @@ export class GameEngine {
                     }
 
                     let name = "a falling hazard";
-                    if (hazard.constructor.name === 'ShootingStar') name = "a Shooting Star";
-                    if (hazard.constructor.name === 'Hailstone')    name = "a Hailstone";
-                    if (hazard.constructor.name === 'Asteroid')     name = "a heavy Asteroid";
-                    if (hazard.constructor.name === 'Fireball')     name = "a burning Fireball";
+                    if (hazard.constructor.name === 'ShootingStar')      name = "a Shooting Star";
+                    if (hazard.constructor.name === 'Hailstone')         name = "a Hailstone";
+                    if (hazard.constructor.name === 'Asteroid')          name = "a heavy Asteroid";
+                    if (hazard.constructor.name === 'Fireball')          name = "a burning Fireball";
+                    if (hazard.constructor.name === 'ElectricJellyfish') name = "an Electric Jellyfish";
+                    if (hazard.constructor.name === 'UnderwaterMine')    name = "an Underwater Mine";
 
                     this.gameOver(`Crushed by ${name}!`);
                     return;
@@ -1365,72 +1475,86 @@ export class GameEngine {
 
     draw() {
         this.ctx.save();
-        if (this.shakeTimer > 0 && this.shakeIntensity > 0) {
-            const dx = (Math.random() - 0.5) * 2 * this.shakeIntensity;
-            const dy = (Math.random() - 0.5) * 2 * this.shakeIntensity;
-            this.ctx.translate(dx, dy);
-        }
-        if (this.state === GAME_STATE.EXPEDITION) {
-            this.expedition.draw(this.ctx, this.settings?.performanceMode);
+        try {
+            if (this.shakeTimer > 0 && this.shakeIntensity > 0) {
+                const dx = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+                const dy = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+                this.ctx.translate(dx, dy);
+            }
+            if (this.state === GAME_STATE.EXPEDITION) {
+                this.expedition.draw(this.ctx, this.settings?.performanceMode);
+                this.particles.updateAndDraw(this.ctx, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT, this._lastDt || 1 / 60);
+                return;
+            }
+
+            this.spaceBackground.draw(this.ctx, this.cameraOffset);
+
+            if (this.state === GAME_STATE.INTRO) {
+                const ctx = this.ctx;
+                ctx.save();
+                try {
+                    const rocketX = CONFIG.CANVAS_WIDTH / 2;
+                    const rocketY = this.rocketY;
+                    ctx.fillStyle = '#ffdd33';
+                    ctx.beginPath();
+                    ctx.moveTo(rocketX - 12, rocketY);
+                    ctx.lineTo(rocketX + 12, rocketY);
+                    ctx.lineTo(rocketX, rocketY - 30);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.globalAlpha = 0.6;
+                    const plumeHeight = 20 + Math.random() * 8;
+                    const plumeGrad = ctx.createLinearGradient(rocketX, rocketY, rocketX, rocketY + plumeHeight);
+                    plumeGrad.addColorStop(0, 'rgba(255,140,0,0.8)');
+                    plumeGrad.addColorStop(1, 'rgba(255,0,0,0)');
+                    ctx.fillStyle = plumeGrad;
+                    ctx.fillRect(rocketX - 8, rocketY, 16, plumeHeight);
+                } finally {
+                    ctx.restore();
+                }
+            }
+
             this.particles.updateAndDraw(this.ctx, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT, this._lastDt || 1 / 60);
+            this.platform.draw(this.ctx);
+            this.floatingPlatforms.draw(this.ctx);
+
+            if (this.state === GAME_STATE.PLAYING) {
+                this.coins.draw(this.ctx);
+                this.gems.draw(this.ctx);
+                this.artifacts.draw(this.ctx, this.settings?.performanceMode);
+                this.powerUps.draw(this.ctx);
+                this.rageBait.draw(this.ctx, this.player);
+                this.boss.draw(this.ctx, this.settings?.performanceMode);
+                if (this.activeMode.id === 'challenge') {
+                    this.dragons.draw(this.ctx, this.settings?.performanceMode);
+                }
+                for (const ft of this.floatingTexts) {
+                    ft.draw(this.ctx);
+                }
+            }
+
+            this.difficulty.draw(this.ctx);
+
+            if (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.MENU) {
+                // PB Ghost disabled during gameplay per user request
+                const shieldActive = (this.state === GAME_STATE.PLAYING) && this.energy.shieldActive;
+                if (this.state === GAME_STATE.PLAYING && this.activeWorld.id === 'moon') {
+                    this.moonEvents.drawUnderlay(this.ctx, Boolean(window.__ssLowPerf));
+                }
+                this.player.draw(this.ctx, this.energy, shieldActive, this.activeSkinId, {
+                    worldId: this.activeWorld?.id,
+                    dt: this._lastDt || 1 / 60,
+                    thrusterActive: this.state === GAME_STATE.PLAYING && this.dashActiveTimer > 0
+                });
+                if (this.state === GAME_STATE.PLAYING && this.activeMode.id === 'challenge') {
+                    this.dragons.drawPlayerShield(this.ctx, this.player);
+                }
+                if (this.state === GAME_STATE.PLAYING && this.activeWorld.id === 'moon') {
+                    this.moonEvents.draw(this.ctx, Boolean(window.__ssLowPerf), { skipUnderlay: true });
+                }
+            }
+        } finally {
             this.ctx.restore();
-            return;
         }
-
-        this.spaceBackground.draw(this.ctx, this.cameraOffset);
-
-        if (this.state === GAME_STATE.INTRO) {
-            const ctx = this.ctx;
-            ctx.save();
-            const rocketX = CONFIG.CANVAS_WIDTH / 2;
-            const rocketY = this.rocketY;
-            ctx.fillStyle = '#ffdd33';
-            ctx.beginPath();
-            ctx.moveTo(rocketX - 12, rocketY);
-            ctx.lineTo(rocketX + 12, rocketY);
-            ctx.lineTo(rocketX, rocketY - 30);
-            ctx.closePath();
-            ctx.fill();
-            ctx.globalAlpha = 0.6;
-            const plumeHeight = 20 + Math.random() * 8;
-            const plumeGrad = ctx.createLinearGradient(rocketX, rocketY, rocketX, rocketY + plumeHeight);
-            plumeGrad.addColorStop(0, 'rgba(255,140,0,0.8)');
-            plumeGrad.addColorStop(1, 'rgba(255,0,0,0)');
-            ctx.fillStyle = plumeGrad;
-            ctx.fillRect(rocketX - 8, rocketY, 16, plumeHeight);
-            ctx.restore();
-        }
-
-        this.particles.updateAndDraw(this.ctx, CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT, this._lastDt || 1 / 60);
-        this.platform.draw(this.ctx);
-        this.floatingPlatforms.draw(this.ctx);
-
-        if (this.state === GAME_STATE.PLAYING) {
-            this.coins.draw(this.ctx);
-            this.gems.draw(this.ctx);
-            this.artifacts.draw(this.ctx, this.settings?.performanceMode);
-            this.powerUps.draw(this.ctx);
-            this.rageBait.draw(this.ctx, this.player);
-            this.boss.draw(this.ctx, this.settings?.performanceMode);
-            if (this.activeMode.id === 'challenge') {
-                this.dragons.draw(this.ctx, this.settings?.performanceMode);
-            }
-            for (const ft of this.floatingTexts) {
-                ft.draw(this.ctx);
-            }
-        }
-
-        this.difficulty.draw(this.ctx);
-
-        if (this.state === GAME_STATE.PLAYING || this.state === GAME_STATE.MENU) {
-            // PB Ghost disabled during gameplay per user request
-            const shieldActive = (this.state === GAME_STATE.PLAYING) && this.energy.shieldActive;
-            this.player.draw(this.ctx, this.energy, shieldActive, this.activeSkinId);
-            if (this.state === GAME_STATE.PLAYING && this.activeMode.id === 'challenge') {
-                this.dragons.drawPlayerShield(this.ctx, this.player);
-            }
-        }
-
-        this.ctx.restore();
     }
 }

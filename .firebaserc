@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "shooting-sky-11975",
+    "staging": "shooting-sky-staging"
+  }
+}

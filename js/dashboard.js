@@ -23,7 +23,8 @@ import { getTodaySeedKey } from './seed.js';
 import { resetTutorial } from './tutorial.js';
 import { loadSettings, saveSettings } from './settings.js';
 import { attachAmbientSpace } from './ambientSpace.js';
-import { initMissionShell, updateMissionShellData, navigateTo, showResultView, updateResultSaveState } from './missionShell.js';
+import { escapeHtml, safeUrl } from './sanitize.js';
+import { initMissionShell, updateMissionShellData, navigateTo, getInitialRoute, showResultView, updateResultSaveState } from './missionShell.js';
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let _dashScreen     = null;
@@ -92,9 +93,11 @@ export function updatePostGameSave(update) {
 
 export async function showDashboard(firebaseUser, opts = {}) {
     _user = firebaseUser;
-    if (!_dashScreen) _build();
+    const isFirstMount = !_dashScreen;
+    if (isFirstMount) _build();
     _dashScreen.classList.remove('hidden');
-    navigateTo(opts.initialRoute || 'dashboard');
+    const targetRoute = opts.initialRoute || (isFirstMount ? getInitialRoute() : 'dashboard');
+    navigateTo(targetRoute);
 
     _renderProfileSkeleton(firebaseUser);
     await _loadAndRender();
@@ -324,8 +327,8 @@ function _build() {
 
                     <!-- Seasonal Event Banner -->
                     <div class="seasonal-banner glass-panel">
-                        <div class="seasonal-title">${SEASONAL_EVENT.name}</div>
-                        <div class="seasonal-sub">${SEASONAL_EVENT.subtitle}</div>
+                        <div class="seasonal-title">${_escapeHtml(SEASONAL_EVENT.name)}</div>
+                        <div class="seasonal-sub">${_escapeHtml(SEASONAL_EVENT.subtitle)}</div>
                     </div>
 
                     <!-- Global Community Challenge -->
@@ -1337,9 +1340,11 @@ function _renderArmory(profile) {
 }
 
 function _escapeHtml(str) {
-    return String(str || '').replace(/[&<>"']/g, ch => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[ch]));
+    return escapeHtml(str);
+}
+
+function _safeUrl(url) {
+    return escapeHtml(safeUrl(url, ''));
 }
 
 function _openFriendProfileModal(profile) {
@@ -1351,7 +1356,7 @@ function _openFriendProfileModal(profile) {
     const favWorld = WORLDS.find(w => w.id === profile.favouriteWorld)?.name || 'Earth Orbit';
     body.innerHTML = `
         <div class="fp-hero">
-            <img class="fp-avatar" src="${_escapeHtml(profile.photoURL || '')}" alt="Avatar" onerror="this.style.visibility='hidden'">
+            <img class="fp-avatar" src="${_safeUrl(profile.photoURL || '')}" alt="Avatar" onerror="this.style.visibility='hidden'">
             <div>
                 <div class="fp-name">${_escapeHtml(profile.displayName || 'Space Traveller')}</div>
                 <div class="fp-id">${_escapeHtml(profile.friendId || 'SS-PLAYER')} · Lv.${profile.currentLevel || 1}</div>
@@ -1420,7 +1425,7 @@ async function _renderFriendsPanel(list, heading) {
             const card = document.createElement('div');
             card.className = 'lb-row glass-panel friend-item-row';
             card.innerHTML = `
-                <img class="fr-mini-avatar" src="${_escapeHtml(f.photoURL || '')}" alt="" onerror="this.style.display='none'">
+                <img class="fr-mini-avatar" src="${_safeUrl(f.photoURL || '')}" alt="" onerror="this.style.display='none'">
                 <div class="lb-name" style="cursor:pointer;">
                     <span class="lb-name-text">${_escapeHtml(f.displayName || 'Space Traveller')}</span>
                     <span class="lb-stage" style="margin-left:6px;">${_escapeHtml(f.friendId || '')} · Lv.${f.currentLevel || 1}</span>

@@ -22,6 +22,12 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+
+# Cloudflare Wrangler local state & cache
+.wrangler/
+worker/.wrangler/
 
 # Temp & Logs
 *.log

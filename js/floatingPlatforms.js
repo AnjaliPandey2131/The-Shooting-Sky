@@ -5,6 +5,7 @@
    ------------------------------------------------------------- */
 
 import { CONFIG } from './config.js';
+import { generateLunarRockGeometry, drawLunarRock } from './worlds/moonBase/rockGeometry.js';
 
 export const TILE_STATE = {
     INTACT: 0,
@@ -52,6 +53,9 @@ export class FloatingPlatformTile {
 
         // Particle trail for moving platforms
         this.trailTimer = 0;
+
+        // Cached deterministic rock geometry (populated lazily once for Moon Base)
+        this.rockGeometry = null;
     }
 
     _generateCrackLines() {
@@ -175,7 +179,7 @@ export class FloatingPlatformTile {
         }
     }
 
-    draw(ctx) {
+    draw(ctx, theme = null) {
         if (this.state === TILE_STATE.GONE) return;
 
         ctx.save();
@@ -184,7 +188,7 @@ export class FloatingPlatformTile {
 
         const glow = 0.5 + 0.5 * Math.sin(this.glowPhase);
 
-        // Colors per state
+        // Colors per state (intact tiles follow active world theme)
         let fillColor, strokeColor, glowColor, topLineColor;
         switch (this.state) {
             case TILE_STATE.UNSTABLE:
@@ -208,10 +212,10 @@ export class FloatingPlatformTile {
                 break;
             }
             default: // INTACT
-                fillColor = '#172033';
-                strokeColor = '#38bdf8';
-                glowColor = '#00f0ff';
-                topLineColor = '#00f0ff';
+                fillColor = theme?.floatingFill || '#172033';
+                strokeColor = theme?.floatingStroke || '#38bdf8';
+                glowColor = theme?.floatingRail || '#00f0ff';
+                topLineColor = theme?.floatingRail || '#00f0ff';
                 break;
         }
 
@@ -291,12 +295,29 @@ export class FloatingPlatformManager {
         this.nextId = 0;
         this.spawnTimer = 0;
         this.maxTiles = 6;
+        this.theme = null;
+        this.worldId = 'earth';
+        this.rng = Math.random;
+        this._collapseTimers = new Set();
     }
 
-    reset() {
+    setTheme(theme = null) {
+        this.theme = theme || null;
+    }
+
+    setWorld(worldId = 'earth') {
+        this.worldId = worldId || 'earth';
+    }
+
+    reset(rngFn = null) {
+        for (const timerId of this._collapseTimers) {
+            clearTimeout(timerId);
+        }
+        this._collapseTimers.clear();
         this.tiles = [];
         this.nextId = 0;
         this.spawnTimer = 0;
+        this.rng = typeof rngFn === 'function' ? rngFn : Math.random;
     }
 
     /**
@@ -348,7 +369,8 @@ export class FloatingPlatformManager {
     }
 
     _spawnTile(survivalTime, cfg, particleSystem, coinManager) {
-        const width = 80 + Math.random() * 60;  // 80–140px
+        const rand = this.rng || Math.random;
+        const width = 80 + rand() * 60;  // 80–140px
         const height = 18;
 
         // Tile Y range: early levels keep platforms LOW so tired players can reach them.
@@ -366,11 +388,11 @@ export class FloatingPlatformManager {
             minY = FP.MIN_Y_LATE;             // ~200 (higher challenge)
             maxY = CONFIG.GROUND_Y - FP.MAX_Y_ABOVE_GROUND;
         }
-        const y = minY + Math.random() * Math.max(10, maxY - minY);
+        const y = minY + rand() * Math.max(10, maxY - minY);
 
         // Pick X so tile is fully on screen
         const margin = 60;
-        const x = margin + Math.random() * (CONFIG.CANVAS_WIDTH - width - margin * 2);
+        const x = margin + rand() * (CONFIG.CANVAS_WIDTH - width - margin * 2);
 
         // Check minimum distance from other tiles to avoid clustering
         for (const tile of this.tiles) {
@@ -383,28 +405,36 @@ export class FloatingPlatformManager {
         // Movement type
         const movTypes = ['static', 'horizontal'];
         if (cfg.verticalAllowed) movTypes.push('vertical');
-        const movType = movTypes[Math.floor(Math.random() * movTypes.length)];
+        const movType = movTypes[Math.floor(rand() * movTypes.length)];
 
-        const range = movType === 'horizontal' ? 60 + Math.random() * 80 : 30 + Math.random() * 40;
-        const speed = 0.4 + Math.random() * 0.6;
+        const range = movType === 'horizontal' ? 60 + rand() * 80 : 30 + rand() * 40;
+        const speed = 0.4 + rand() * 0.6;
 
         // Initial state (fragile tiles after 60s)
         let initialState = TILE_STATE.INTACT;
-        if (cfg.fragile && Math.random() < 0.3) {
+        if (cfg.fragile && rand() < 0.3) {
             initialState = TILE_STATE.UNSTABLE;
         }
 
-        const tile = new FloatingPlatformTile(this.nextId++, x, y, width, height, movType, range, speed);
+        const tileId = this.nextId++;
+        const tile = new FloatingPlatformTile(tileId, x, y, width, height, movType, range, speed);
         tile.state = initialState;
+        if (this.worldId === 'moon') {
+            // Deterministic seed derived from tile ID, rounded dimensions & spawn X
+            const rockSeed = tileId * 1009 + Math.round(width) * 37 + Math.round(x) * 13;
+            tile.rockGeometry = generateLunarRockGeometry(rockSeed, width, height);
+        }
 
-        // If collapsing allowed, some tiles auto-collapse after a while
-        if (cfg.collapsingAllowed && Math.random() < 0.25) {
-            const delay = 8 + Math.random() * 7;
-            setTimeout(() => {
+        // If collapsing allowed, some tiles auto-collapse after a while (tracked & cleared on reset)
+        if (cfg.collapsingAllowed && rand() < 0.25) {
+            const delay = 8 + rand() * 7;
+            const timerId = setTimeout(() => {
+                this._collapseTimers.delete(timerId);
                 if (tile.state !== TILE_STATE.GONE) {
                     tile.startCollapse(null);
                 }
             }, delay * 1000);
+            this._collapseTimers.add(timerId);
         }
 
         this.tiles.push(tile);
@@ -452,8 +482,17 @@ export class FloatingPlatformManager {
     }
 
     draw(ctx) {
+        const lowPerf = Boolean(typeof window !== 'undefined' && window.__ssLowPerf);
         for (const tile of this.tiles) {
-            tile.draw(ctx);
+            if (this.worldId === 'moon') {
+                if (!tile.rockGeometry) {
+                    const rockSeed = tile.id * 1009 + Math.round(tile.width) * 37 + Math.round(tile.baseX) * 13;
+                    tile.rockGeometry = generateLunarRockGeometry(rockSeed, tile.width, tile.height);
+                }
+                drawLunarRock(ctx, tile, tile.rockGeometry, lowPerf);
+            } else {
+                tile.draw(ctx, this.theme);
+            }
         }
     }
 }

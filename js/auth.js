@@ -28,6 +28,21 @@ export function getCurrentUser() {
     return _currentUser;
 }
 
+/**
+ * Checks whether the current user's signed ID token carries `admin: true`.
+ * Strictly for UI visibility — real authorization happens in Cloud Functions
+ * and Firestore Security Rules.
+ */
+export async function isCurrentUserAdmin(forceRefresh = false) {
+    if (!_currentUser) return false;
+    try {
+        const tokenResult = await _currentUser.getIdTokenResult(forceRefresh);
+        return tokenResult?.claims?.admin === true;
+    } catch (err) {
+        return false;
+    }
+}
+
 /** Register a callback that fires whenever auth state changes. */
 export function onAuthChange(cb) {
     _authListeners.push(cb);

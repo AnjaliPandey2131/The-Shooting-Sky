@@ -7,8 +7,14 @@
     /* Region colour palettes */
     --region-earth-start: #0b2746; /* deep blue */
     --region-earth-end: #001d3d;
+    --region-moon-start: #1e2436; /* lunar slate */
+    --region-moon-end: #0d111a;
     --region-mars-start: #3b1e1e; /* rust */
     --region-mars-end: #2c0f0f;
+    --region-cyber-start: #2b0b42; /* synth violet */
+    --region-cyber-end: #0e041a;
+    --region-abyss-start: #042f4b; /* deep sea */
+    --region-abyss-end: #021224;
     --region-jupiter-start: #2a2a4f; /* gas giant dark */
     --region-jupiter-end: #1b1b2b;
     --region-nebula-start: #331c3c; /* violet */
@@ -1703,8 +1709,14 @@ html, body {
 [data-theme="light"] {
     --region-earth-start: #6cb8f0;
     --region-earth-end: #d6effc;
+    --region-moon-start: #94a3b8;
+    --region-moon-end: #e2e8f0;
     --region-mars-start: #e89b74;
     --region-mars-end: #fce3cf;
+    --region-cyber-start: #c084fc;
+    --region-cyber-end: #f5d0fe;
+    --region-abyss-start: #38bdf8;
+    --region-abyss-end: #cffafe;
     --region-jupiter-start: #b59ed8;
     --region-jupiter-end: #efe5fb;
     --region-nebula-start: #d39ee8;

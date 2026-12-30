@@ -5,6 +5,7 @@
 
 import { CONFIG } from './config.js';
 import { ShootingStar, Hailstone, Asteroid, Fireball, ElectricJellyfish, UnderwaterMine, MeteorWaveWarning } from './hazards.js';
+import { getWorldById } from './worlds.js';
 
 export class DifficultyManager {
     constructor() {
@@ -93,8 +94,19 @@ export class DifficultyManager {
     spawnRandomHazard(worldId = 'earth') {
         const allowedTypes = this.currentStage.TYPES;
         let chosenType = allowedTypes[Math.floor(this.rng() * allowedTypes.length)];
-        if (worldId === 'abyss' && this.rng() < 0.55) {
-            chosenType = this.rng() < 0.55 ? 'JELLYFISH' : 'MINE';
+        const overrides = getWorldById(worldId)?.hazardOverrides;
+        if (overrides && Array.isArray(overrides.types) && overrides.types.length > 0 && this.rng() < (overrides.chance || 0)) {
+            const totalWeight = overrides.types.reduce((sum, entry) => sum + (entry.weight || 0), 0);
+            if (totalWeight > 0) {
+                let roll = this.rng() * totalWeight;
+                for (const entry of overrides.types) {
+                    roll -= (entry.weight || 0);
+                    if (roll <= 0) {
+                        chosenType = entry.type;
+                        break;
+                    }
+                }
+            }
         }
         const spawnX = this._pickFairSpawnX();
 

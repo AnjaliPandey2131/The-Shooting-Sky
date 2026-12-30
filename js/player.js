@@ -8,9 +8,11 @@
 import { CONFIG } from './config.js';
 import { TILE_STATE } from './floatingPlatforms.js';
 import { getSkinById } from './skins.js';
+import { MoonAstronautRenderer } from './characters/moonAstronaut/renderer.js';
 
 export class Player {
     constructor() {
+        this._moonAstronaut = new MoonAstronautRenderer();
         this.reset();
     }
 
@@ -42,6 +44,11 @@ export class Player {
 
         // Near-miss tracking
         this.nearMissCooldown = 0;
+
+        // Purely visual animation signals (zero gameplay/physics impact)
+        this.damageTimer = 0;
+        this.thrusterActive = false;
+        this._moonAstronaut?.reset();
 
         // Motion trail for equipped skin
         this.trail = [];
@@ -202,6 +209,11 @@ export class Player {
             this.nearMissCooldown = Math.max(0, this.nearMissCooldown - dt);
         }
 
+        // Visual-only damage recoil timer decay
+        if (this.damageTimer > 0) {
+            this.damageTimer = Math.max(0, this.damageTimer - dt);
+        }
+
         // Update motion trail when moving/airborne
         if (Math.abs(this.vx) > 0.8 || !this.isGrounded) {
             this.trail.push({
@@ -262,8 +274,17 @@ export class Player {
      * @param {CanvasRenderingContext2D} ctx
      * @param {EnergyManager} energyManager - may be null
      * @param {boolean} shieldActive
+     * @param {string} skinId
+     * @param {{ worldId?: string, dt?: number, thrusterActive?: boolean }} [renderOptions]
      */
-    draw(ctx, energyManager = null, shieldActive = false, skinId = 'cyan') {
+    draw(ctx, energyManager = null, shieldActive = false, skinId = 'cyan', renderOptions = null) {
+        // Strictly Moon Base ('moon') uses the stylized astronaut renderer.
+        // Every other world (and any omitted worldId) keeps the original stickman untouched.
+        if (renderOptions && renderOptions.worldId === 'moon') {
+            this._moonAstronaut.draw(ctx, this, energyManager, shieldActive, skinId, renderOptions);
+            return;
+        }
+
         ctx.save();
         const skin = getSkinById(skinId);
 

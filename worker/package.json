@@ -1,0 +1,10 @@
+{
+  "name": "shooting-sky-worker",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker backend foundation for Shooting Sky",
+  "scripts": {
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "test": "node --test test/foundation.test.mjs"
+  }
+}
