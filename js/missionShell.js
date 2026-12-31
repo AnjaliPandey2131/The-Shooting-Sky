@@ -558,11 +558,13 @@ export function initMissionShell(containerEl, callbacks = {}) {
 
                                 <div class="flex flex-col gap-1.5 pt-1">
                                     <h2 class="font-headline text-label-lg uppercase tracking-wider text-light-on-surface-variant dark:text-dark-on-surface-variant">Flight Controls &amp; Rules</h2>
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-                                        <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">A / D</kbd><span>Move Left / Right</span></div>
-                                        <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">SPACE</kbd><span>Jump onto Platforms</span></div>
-                                        <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">S / ↓</kbd><span>Crouch Under Hazards</span></div>
-                                        <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal shrink-0">10 COINS</span><span>Grants 1 Shield</span></div>
+                                    <div id="ms-brief-controls">
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                                            <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">A / D</kbd><span>Move Left / Right</span></div>
+                                            <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">SPACE</kbd><span>Jump onto Platforms</span></div>
+                                            <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">S / ↓</kbd><span>Crouch Under Hazards</span></div>
+                                            <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal shrink-0">10 COINS</span><span>Grants 1 Shield</span></div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1320,6 +1322,37 @@ function _renderWorldsView(profile, gameStats, activeWorldId) {
     });
 }
 
+function _getBriefingControlsHTML(modeId) {
+    if (modeId === 'time_attack_60' || modeId === 'time_attack_120') {
+        const energyPct = modeId === 'time_attack_60' ? 10 : 8;
+        const durationSec = modeId === 'time_attack_60' ? 60 : 120;
+        const keyCls = 'px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0';
+        return `<div class="flex flex-col gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <div class="flex items-center gap-2"><kbd class="${keyCls}">W / ↑</kbd><span>Move Up</span></div>
+                <div class="flex items-center gap-2"><kbd class="${keyCls}">S / ↓</kbd><span>Move Down</span></div>
+                <div class="flex items-center gap-2"><kbd class="${keyCls}">A / ←</kbd><span>Move Left</span></div>
+                <div class="flex items-center gap-2"><kbd class="${keyCls}">D / →</kbd><span>Move Right</span></div>
+            </div>
+            <div class="flex items-center gap-2 text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+                <span class="px-1.5 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal shrink-0">COINS</span>
+                <span>Restore Rocket Energy (+${energyPct}% per coin)</span>
+            </div>
+            <div class="p-2.5 rounded bg-light-surface-container dark:bg-dark-surface-container border border-cosmic-teal/35 flex flex-col gap-0.5">
+                <span class="font-mono text-mono-sm text-cosmic-teal uppercase">Mission Objective · ${durationSec}s</span>
+                <p class="text-label-sm text-light-on-surface dark:text-dark-on-surface">Dodge incoming attacks. Move in all four directions and survive until the timer runs out.</p>
+            </div>
+        </div>`;
+    }
+
+    return `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+        <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">A / D</kbd><span>Move Left / Right</span></div>
+        <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">SPACE</kbd><span>Jump onto Platforms</span></div>
+        <div class="flex items-center gap-2"><kbd class="px-1.5 py-0.5 rounded-sm bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface shrink-0">S / ↓</kbd><span>Crouch Under Hazards</span></div>
+        <div class="flex items-center gap-2"><span class="px-1.5 py-0.5 rounded-sm bg-cosmic-teal/20 font-mono text-mono-sm text-cosmic-teal shrink-0">10 COINS</span><span>Grants 1 Shield</span></div>
+    </div>`;
+}
+
 function _renderBriefingView(profile, activeWorldId, activeModeId, activeSkinId, activeAbilityId) {
     const world = getWorldById(activeWorldId);
     const mode = getModeById(activeModeId);
@@ -1342,6 +1375,11 @@ function _renderBriefingView(profile, activeWorldId, activeModeId, activeSkinId,
     _setText('#ms-brief-twist', world.twistLabel);
     _setText('#ms-brief-ability', ability.name);
     _setText('#ms-brief-artifact', hasArt ? `${artifact.name} (Collected)` : `${artifact.name} (Spawns Mid-Run)`);
+
+    const controlsEl = _root.querySelector('#ms-brief-controls');
+    if (controlsEl) {
+        controlsEl.innerHTML = _getBriefingControlsHTML(mode.id);
+    }
 
     const skinsGrid = _root.querySelector('#ms-brief-skins-grid');
     if (skinsGrid) {
