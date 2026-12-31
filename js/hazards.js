@@ -317,3 +317,108 @@ export class MeteorWaveWarning {
         ctx.restore();
     }
 }
+
+// 6. Adaptive Anti-Camping Locked-Trajectory Star (extends existing Hazard)
+// Velocity is captured & locked at firing time — strictly NO homing.
+export class TargetedStar extends Hazard {
+    constructor(x, y, vx, vy, radius = 11) {
+        super(x, y, radius, vx, vy, '#fde047', 65);
+        this.isTargeted = true;
+    }
+
+    update(particleSystem, speedMult = 1.0, dt = 1 / 60) {
+        super.update(particleSystem, speedMult, dt);
+        if (Math.random() < 0.65) {
+            particleSystem.createTrail(this.x, this.y, '#fde047', 2.4);
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        if (!window.__ssLowPerf) {
+            ctx.shadowColor = '#fde047';
+            ctx.shadowBlur = 14;
+        }
+        // Bright angled plasma tail along locked velocity vector
+        const tailGrad = ctx.createLinearGradient(
+            this.x,
+            this.y,
+            this.x - this.vx * 3.8,
+            this.y - this.vy * 3.8
+        );
+        tailGrad.addColorStop(0, 'rgba(253, 224, 71, 0.95)');
+        tailGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.65)');
+        tailGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.strokeStyle = tailGrad;
+        ctx.lineWidth = this.radius * 1.3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(this.x, this.y);
+        ctx.lineTo(this.x - this.vx * 3.8, this.y - this.vy * 3.8);
+        ctx.stroke();
+
+        // Crisp golden-white star core
+        ctx.fillStyle = '#fef9c3';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+// 7. Telegraphed Warning for Locked Anti-Camping Strike
+export class TargetedStrikeWarning {
+    constructor(spec) {
+        this.kind = 'targeted';
+        this.spawnX = spec.spawnX;
+        this.spawnY = spec.spawnY;
+        this.targetX = spec.targetX;
+        this.targetY = spec.targetY;
+        this.vx = spec.vx;
+        this.vy = spec.vy;
+        this.radius = spec.radius || 11;
+        this.duration = spec.duration || 1.35;
+        this.timer = 0;
+        this.isReadyToSpawn = false;
+    }
+
+    update(dt) {
+        this.timer += dt;
+        if (this.timer >= this.duration && !this.isReadyToSpawn) {
+            this.isReadyToSpawn = true;
+        }
+    }
+
+    draw(ctx) {
+        ctx.save();
+        const prog = Math.min(1, this.timer / Math.max(0.01, this.duration));
+        const pulse = 0.5 + 0.5 * Math.sin(this.timer * 18);
+
+        // Soft locked trajectory guide line (clear warning, dodgeable!)
+        ctx.strokeStyle = `rgba(253, 224, 71, ${0.28 + pulse * 0.42})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.moveTo(this.spawnX, Math.max(0, this.spawnY));
+        ctx.lineTo(this.targetX, this.targetY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Closing target reticle ring at captured spot
+        const ringR = 28 - prog * 12;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${0.5 + pulse * 0.45})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(this.targetX, this.targetY, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(253, 224, 71, ${0.55 + pulse * 0.4})`;
+        ctx.beginPath();
+        ctx.arc(this.targetX, this.targetY, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}

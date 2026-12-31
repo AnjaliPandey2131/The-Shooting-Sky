@@ -41,6 +41,10 @@ import { createSeededRng, getTodaySeedKey } from './seed.js';
 import { DragonAttackManager } from './dragonAttack.js';
 import { SpaceExpeditionMode, isExpeditionMode } from './spaceExpedition.js';
 import { MoonEventCoordinator } from './worlds/moonBase/eventCoordinator.js';
+import { PopaliController } from './characters/popali/controller.js';
+import { PopaliRenderer } from './characters/popali/renderer.js';
+import { AdaptiveAntiCampingController } from './characters/popali/antiCamping.js';
+import { isPopaliWorldEnabled } from './characters/popali/dialogue.js';
 
 export const GAME_STATE = {
     MENU: 0,
@@ -86,6 +90,9 @@ export class GameEngine {
         this.expedition = new SpaceExpeditionMode();
         this.dragons = new DragonAttackManager();
         this.moonEvents = new MoonEventCoordinator();
+        this.popali = new PopaliController();
+        this.popaliRenderer = new PopaliRenderer();
+        this.antiCamping = new AdaptiveAntiCampingController();
         this._challengeExtraSpawnTimer = 0;
         this.spaceBackground = new SpaceBackground(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
@@ -556,6 +563,9 @@ export class GameEngine {
         this._historyGuardActive = false;
         this.rageBait.reset(sound);
         this.moonEvents.reset();
+        this.popali.resetRun(this.activeWorld?.id || 'earth', 0);
+        this.popaliRenderer.reset();
+        this.antiCamping.reset();
         this.ui.showStartScreen();
     }
 
@@ -666,6 +676,12 @@ export class GameEngine {
         this.artifacts.reset();
         this.dragons.reset();
         this.moonEvents.reset(seedRng);
+        this.popali.resetRun(this.activeWorld.id, 0, seedRng);
+        this.popaliRenderer.reset();
+        if (isPopaliWorldEnabled(this.activeWorld.id)) {
+            this.popaliRenderer.preload();
+        }
+        this.antiCamping.reset();
         this._challengeExtraSpawnTimer = 0;
         this.availableGems = Math.max(0, Math.floor(opts.totalGems || 0));
         this.gemsSpentThisRun = 0;
@@ -738,6 +754,8 @@ export class GameEngine {
         this._setTouchControlsVisible(false);
         this.rageBait.reset(sound);
         this.moonEvents.reset();
+        this.popaliRenderer.reset();
+        this.antiCamping.reset();
         sound.playImpact();
         this._triggerShake(8, 0.25);
 
@@ -881,6 +899,9 @@ export class GameEngine {
         this._setTouchControlsVisible(false);
         this.rageBait.reset(sound);
         this.moonEvents.reset();
+        this.popali.resetRun(this.activeWorld.id, 0);
+        this.popaliRenderer.reset();
+        this.antiCamping.reset();
         this.deathCause = reason;
         this.player.damageTimer = 0.55;
         this._triggerShake(10, 0.35);
@@ -1272,8 +1293,13 @@ export class GameEngine {
             this.gems.checkPlayerCollection(playerHitbox, sound, this.particles, () => {
                 this.availableGems++;
                 this.ui.updateGemHUD(this.availableGems);
+                this.popali.recordRarePickup(1);
             });
+            const artifactBefore = this.artifacts.collectedThisRun;
             this.artifacts.checkPlayerCollection(playerHitbox, sound, this.particles);
+            if (!artifactBefore && this.artifacts.collectedThisRun) {
+                this.popali.recordRarePickup(1);
+            }
             if (this.activeAbilityId === 'magnet_aura') {
                 const px = this.player.x + this.player.width / 2;
                 const py = this.player.y + this.player.height / 2;
@@ -1303,6 +1329,7 @@ export class GameEngine {
                 this.particles
             );
             if (coinResult.score > 0) {
+                this.popali.recordCoinPickup(1);
                 this.score += coinResult.score * this.activeWorld.coinMult * this.activeMode.scoreMult * this.powerUps.scoreMultiplier;
                 this.boss.fireCounterBolt(
                     this.player.x + this.player.width / 2,
@@ -1330,6 +1357,9 @@ export class GameEngine {
             if (bossRes.hitPlayer) {
                 this.gameOver(`Defeated by ${bossRes.bossName}!`);
                 return;
+            }
+            if (this.boss.active) {
+                this.popali.recordBossActive();
             }
 
             // Challenge Mode Exclusive: Dragon Attack System
@@ -1392,6 +1422,7 @@ export class GameEngine {
                     const closeness = this._hazardProximity(playerHitbox, hazardHitbox);
                     if (closeness <= CONFIG.SHIELD.TRIGGER_MARGIN && !this.energy.shieldActive) {
                         this.energy.tryActivateShield();
+                        if (this.energy.shieldActive) this.popali.recordSurvivedAttack();
                     }
 
                     if (this.energy.shieldActive) {
@@ -1405,6 +1436,7 @@ export class GameEngine {
                     if (hazard.constructor.name === 'Fireball')          name = "a burning Fireball";
                     if (hazard.constructor.name === 'ElectricJellyfish') name = "an Electric Jellyfish";
                     if (hazard.constructor.name === 'UnderwaterMine')    name = "an Underwater Mine";
+                    if (hazard.constructor.name === 'TargetedStar')      name = "a Celestial Strike";
 
                     this.gameOver(`Crushed by ${name}!`);
                     return;
@@ -1412,9 +1444,11 @@ export class GameEngine {
                     const closeness = this._hazardProximity(playerHitbox, hazardHitbox);
                     if (closeness <= CONFIG.SHIELD.TRIGGER_MARGIN && !this.energy.shieldActive && this.energy.shieldCharges > 0) {
                         this.energy.tryActivateShield();
+                        if (this.energy.shieldActive) this.popali.recordSurvivedAttack();
                     }
 
                     if (this.player.checkNearMiss(hazard, hazardHitbox, sound)) {
+                        this.popali.recordDodge(1);
                         this.nearMissCount++;
                         this.comboCount++;
                         this.comboTimer = 3.5;
@@ -1450,6 +1484,38 @@ export class GameEngine {
             this.ui.updateBossHUD(this.boss.boss);
             this.ui.updatePowerUpHUD(this.powerUps.active, this.activeWorld, windForce);
             this.tutorial.update(dt, this.difficulty.hazards.length > 0);
+
+            // Adaptive Anti-Camping & Popali (Earth Orbit & Moon Base only)
+            if (isPopaliWorldEnabled(this.activeWorld.id)) {
+                const campRes = this.antiCamping.update(dt, this.player, {
+                    bossActive: this.boss.active,
+                    activeTargetedCount: this.difficulty.activeTargetedCount,
+                    worldWidth: CONFIG.CANVAS_WIDTH
+                });
+                if (campRes.triggerAttack && campRes.warning) {
+                    this.difficulty.spawnTargetedHazard(campRes.warning);
+                }
+
+                const moonPhase = this.moonEvents?.stateSnapshot?.phase || 'idle';
+                const moonAlertActive =
+                    this.activeWorld.id === 'moon' &&
+                    moonPhase !== 'idle' &&
+                    moonPhase !== 'cooldown';
+
+                const popRes = this.popali.update(dt, {
+                    stageIndex: this.difficulty.currentStageIndex,
+                    player: this.player,
+                    energyPct: this.energy.energy,
+                    bossActive: this.boss.active,
+                    boss: this.boss.boss,
+                    hazards: this.difficulty.hazards,
+                    warnings: this.difficulty.warnings,
+                    moonAlertActive,
+                    worldWidth: CONFIG.CANVAS_WIDTH
+                });
+                if (popRes.justStarted) sound.playPopaliAppear();
+                if (popRes.justExited) sound.playPopaliDisappear();
+            }
 
         } else if (this.state === GAME_STATE.MENU) {
             this.difficulty.update(dt * 0.5, this.particles, this.platform, sound);
@@ -1551,6 +1617,13 @@ export class GameEngine {
                 }
                 if (this.state === GAME_STATE.PLAYING && this.activeWorld.id === 'moon') {
                     this.moonEvents.draw(this.ctx, Boolean(window.__ssLowPerf), { skipUnderlay: true });
+                }
+                if (this.state === GAME_STATE.PLAYING && isPopaliWorldEnabled(this.activeWorld.id)) {
+                    this.popaliRenderer.draw(this.ctx, this.popali.getRenderSnapshot(), {
+                        dt: this._lastDt || 1 / 60,
+                        lowPerf: Boolean(window.__ssLowPerf),
+                        reducedMotion: Boolean(this.settings?.reducedMotion)
+                    });
                 }
             }
         } finally {

@@ -4,7 +4,7 @@
    ------------------------------------------------------------- */
 
 import { CONFIG } from './config.js';
-import { ShootingStar, Hailstone, Asteroid, Fireball, ElectricJellyfish, UnderwaterMine, MeteorWaveWarning } from './hazards.js';
+import { ShootingStar, Hailstone, Asteroid, Fireball, ElectricJellyfish, UnderwaterMine, MeteorWaveWarning, TargetedStar, TargetedStrikeWarning } from './hazards.js';
 import { getWorldById } from './worlds.js';
 
 export class DifficultyManager {
@@ -52,11 +52,16 @@ export class DifficultyManager {
             const w = this.warnings[i];
             w.update(dt);
             if (w.isReadyToSpawn) {
-                // Spawn wave of meteors in targeted lane!
-                for (let k = 0; k < CONFIG.HAZARDS.METEOR_WAVE.METEOR_COUNT; k++) {
-                    const spawnX = w.targetX + (Math.random() - 0.5) * (w.width * 0.8);
-                    const speed = CONFIG.HAZARDS.METEOR_WAVE.SPEED + Math.random() * 3;
-                    this.hazards.push(new Fireball(spawnX, speed));
+                if (w.kind === 'targeted') {
+                    // Single locked-trajectory projectile — zero continuous tracking
+                    this.hazards.push(new TargetedStar(w.spawnX, w.spawnY, w.vx, w.vy, w.radius));
+                } else {
+                    // Spawn wave of meteors in targeted lane!
+                    for (let k = 0; k < CONFIG.HAZARDS.METEOR_WAVE.METEOR_COUNT; k++) {
+                        const spawnX = w.targetX + (Math.random() - 0.5) * (w.width * 0.8);
+                        const speed = CONFIG.HAZARDS.METEOR_WAVE.SPEED + Math.random() * 3;
+                        this.hazards.push(new Fireball(spawnX, speed));
+                    }
                 }
                 this.warnings.splice(i, 1);
             }
@@ -157,6 +162,27 @@ export class DifficultyManager {
                 break;
             }
         }
+    }
+
+    get activeTargetedCount() {
+        let count = 0;
+        for (const w of this.warnings) {
+            if (w.kind === 'targeted') count++;
+        }
+        for (const h of this.hazards) {
+            if (h.isTargeted) count++;
+        }
+        return count;
+    }
+
+    /**
+     * Schedules a single telegraphed locked-trajectory anti-camping projectile
+     * through the existing warnings/hazards pipeline (no competing engine).
+     */
+    spawnTargetedHazard(spec) {
+        if (!spec || this.activeTargetedCount >= 1) return false;
+        this.warnings.push(new TargetedStrikeWarning(spec));
+        return true;
     }
 
     draw(ctx) {

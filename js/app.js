@@ -93,7 +93,20 @@ function _bootLocalDevPreview(preview) {
             return _gameEngine.moonEvents.forcePreviewPlasma(crackX);
         },
         getAsteroidPhase: () => _gameEngine.moonEvents?.asteroid?.phase || 'idle',
-        getMoonEventState: () => _gameEngine.moonEvents?.stateSnapshot || null
+        getMoonEventState: () => _gameEngine.moonEvents?.stateSnapshot || null,
+        triggerPopali: (eventType = null, slotId = null) => {
+            if (!_gameEngine.popali?.enabled) return false;
+            return _gameEngine.popali.forcePreviewAppearance(eventType, slotId, {
+                player: _gameEngine.player,
+                energyPct: _gameEngine.energy.energy,
+                bossActive: _gameEngine.boss.active,
+                boss: _gameEngine.boss.boss,
+                hazards: _gameEngine.difficulty.hazards,
+                warnings: _gameEngine.difficulty.warnings
+            });
+        },
+        getPopaliState: () => _gameEngine.popali?.getStateSnapshot() || null,
+        getAntiCampingState: () => _gameEngine.antiCamping?.getStateSnapshot() || null
     };
 }
 

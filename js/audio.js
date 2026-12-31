@@ -954,6 +954,21 @@ class SoundManager {
         if (low) low.osc.frequency.exponentialRampToValueAtTime(52, low.start + 1.35);
     }
 
+    /** Soft ethereal crystalline chime when Popali materialises from the sky. */
+    playPopaliAppear() {
+        if (this.muted || this._bgSuspended || !this.initialized || !this.ctx) return;
+        this._makeOsc('sine', 659.25, 0.042, 0.52, 40, 0);
+        this._makeOsc('sine', 987.77, 0.036, 0.65, 25, 0.09);
+        this._makeOsc('triangle', 1318.51, 0.025, 0.72, 10, 0.19);
+    }
+
+    /** Gentle descending sparkle fade as Popali departs. */
+    playPopaliDisappear() {
+        if (this.muted || this._bgSuspended || !this.initialized || !this.ctx) return;
+        this._makeOsc('sine', 1046.50, 0.030, 0.45, -35, 0);
+        this._makeOsc('sine', 783.99, 0.024, 0.55, -25, 0.10);
+    }
+
     /**
      * Update cooldown timers — call once per frame from game loop.
      * @param {number} dt - delta time in seconds
