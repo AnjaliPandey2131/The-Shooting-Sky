@@ -115,26 +115,26 @@ export function initMissionShell(containerEl, callbacks = {}) {
                 </a>
 
                 <nav aria-label="Primary Navigation" class="flex flex-col gap-1">
-                    ${_navLinkHTML('dashboard', 'Dashboard', '<rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect>')}
-                    ${_navLinkHTML('modes', 'Play', '<polygon points="6 3 20 12 6 21 6 3"></polygon>')}
-                    ${_navLinkHTML('worlds', 'Universe', '<circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path>')}
-                    ${_navLinkHTML('leaderboard', 'Leaderboard', '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path><path d="M4 22h16"></path><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>')}
-                    <a href="#friends" data-route="friends" class="ms-nav-link inline-flex items-center justify-between px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
-                        <span class="inline-flex items-center gap-3">
-                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path></svg>
-                            <span>Friends</span>
+                    ${_navLinkHTML('dashboard', 'Dashboard', 'dashboard')}
+                    ${_navLinkHTML('modes', 'Play', 'play')}
+                    ${_navLinkHTML('worlds', 'Universe', 'universe')}
+                    ${_navLinkHTML('leaderboard', 'Leaderboard', 'leaderboard')}
+                    <a href="#friends" data-route="friends" class="ms-nav-link inline-flex items-center justify-between px-3 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
+                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                            ${_navIconHTML('friends', false)}
+                            <span class="truncate">Friends</span>
                         </span>
-                        <span id="ms-friends-badge" class="hidden px-1.5 py-0.5 rounded-sm bg-cosmic-teal text-dark-surface font-mono text-mono-sm tabular-nums">0</span>
+                        <span id="ms-friends-badge" class="hidden px-1.5 py-0.5 rounded-sm bg-cosmic-teal text-dark-surface font-mono text-mono-sm tabular-nums shrink-0">0</span>
                     </a>
-                    ${_navLinkHTML('armory', 'Armory', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>')}
-                    <a href="#missions" data-route="missions" class="ms-nav-link inline-flex items-center justify-between px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
-                        <span class="inline-flex items-center gap-3">
-                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
-                            <span>Missions</span>
+                    ${_navLinkHTML('armory', 'Armory', 'armory')}
+                    <a href="#missions" data-route="missions" class="ms-nav-link inline-flex items-center justify-between px-3 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
+                        <span class="inline-flex items-center gap-2.5 min-w-0">
+                            ${_navIconHTML('missions', false)}
+                            <span class="truncate">Missions</span>
                         </span>
-                        <span id="ms-missions-badge" class="hidden px-1.5 py-0.5 rounded-sm bg-solar-amber text-dark-surface font-mono text-mono-sm tabular-nums">0</span>
+                        <span id="ms-missions-badge" class="hidden px-1.5 py-0.5 rounded-sm bg-solar-amber text-dark-surface font-mono text-mono-sm tabular-nums shrink-0">0</span>
                     </a>
-                    ${_navLinkHTML('profile', 'Profile', '<circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 0 0-16 0"></path>')}
+                    ${_navLinkHTML('profile', 'Profile', 'profile')}
                 </nav>
 
                 <div class="pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
@@ -209,15 +209,15 @@ export function initMissionShell(containerEl, callbacks = {}) {
 
                 <!-- Mobile Collapsible Drawer -->
                 <div id="ms-mobile-drawer" hidden class="lg:hidden mt-4 pt-4 border-t border-light-outline-variant dark:border-dark-outline-variant flex flex-col gap-1">
-                    <a href="#dashboard" data-route="dashboard" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Dashboard</a>
-                    <a href="#modes" data-route="modes" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Game Modes</a>
-                    <a href="#worlds" data-route="worlds" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Worlds</a>
-                    <a href="#leaderboard" data-route="leaderboard" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Leaderboard</a>
-                    <a href="#friends" data-route="friends" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Friends</a>
-                    <a href="#missions" data-route="missions" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Missions &amp; Achievements</a>
-                    <a href="#armory" data-route="armory" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Armory</a>
+                    ${_drawerLinkHTML('dashboard', 'Dashboard', 'dashboard')}
+                    ${_drawerLinkHTML('modes', 'Play / Modes', 'play')}
+                    ${_drawerLinkHTML('worlds', 'Universe', 'universe')}
+                    ${_drawerLinkHTML('leaderboard', 'Leaderboard', 'leaderboard')}
+                    ${_drawerLinkHTML('friends', 'Friends', 'friends')}
+                    ${_drawerLinkHTML('missions', 'Missions &amp; Achievements', 'missions')}
+                    ${_drawerLinkHTML('armory', 'Armory', 'armory')}
                     <a href="#history" data-route="history" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">History &amp; Stats</a>
-                    <a href="#profile" data-route="profile" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Profile</a>
+                    ${_drawerLinkHTML('profile', 'Profile', 'profile')}
                     <a href="#settings" data-route="settings" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">Settings</a>
                     <a href="#how-to-play" data-route="how-to-play" data-drawer-link class="px-3 py-2 rounded font-label text-label-md">How to Play</a>
                 </div>
@@ -667,12 +667,12 @@ export function initMissionShell(containerEl, callbacks = {}) {
         </div>
 
         <!-- Mobile Bottom Navigation Bar -->
-        <nav aria-label="Mobile Navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-2 py-2 flex items-center justify-around">
-            ${_mobileNavLinkHTML('dashboard', 'Home', '<rect width="7" height="9" x="3" y="3" rx="1"></rect><rect width="7" height="5" x="14" y="3" rx="1"></rect><rect width="7" height="9" x="14" y="12" rx="1"></rect><rect width="7" height="5" x="3" y="16" rx="1"></rect>')}
-            ${_mobileNavLinkHTML('modes', 'Play', '<polygon points="6 3 20 12 6 21 6 3"></polygon>')}
-            ${_mobileNavLinkHTML('leaderboard', 'Ranks', '<path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path><path d="M4 22h16"></path>')}
-            ${_mobileNavLinkHTML('armory', 'Armory', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>')}
-            ${_mobileNavLinkHTML('profile', 'Profile', '<circle cx="12" cy="8" r="5"></circle><path d="M20 21a8 8 0 0 0-16 0"></path>')}
+        <nav aria-label="Mobile Navigation" class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-low dark:bg-dark-surface-container-low border-t border-light-outline-variant dark:border-dark-outline-variant px-2 py-1.5 flex items-center justify-around">
+            ${_mobileNavLinkHTML('dashboard', 'Home', 'dashboard')}
+            ${_mobileNavLinkHTML('modes', 'Play', 'play')}
+            ${_mobileNavLinkHTML('leaderboard', 'Ranks', 'leaderboard')}
+            ${_mobileNavLinkHTML('armory', 'Armory', 'armory')}
+            ${_mobileNavLinkHTML('profile', 'Profile', 'profile')}
         </nav>
     `;
 
@@ -690,9 +690,35 @@ export function initMissionShell(containerEl, callbacks = {}) {
     return shell.querySelector('#stitch-legacy-host');
 }
 
-function _navLinkHTML(route, label, svgPaths) {
-    return `<a href="#${route}" data-route="${route}" class="ms-nav-link inline-flex items-center gap-3 px-3 py-2 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
-        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">${svgPaths}</svg>
+const NAV_ICON_ASSETS = Object.freeze({
+    play:        'assets/images/nav-icons/play.png',
+    dashboard:   'assets/images/nav-icons/dashboard.png',
+    universe:    'assets/images/nav-icons/universe.png',
+    leaderboard: 'assets/images/nav-icons/leaderboard.png',
+    friends:     'assets/images/nav-icons/friends.png',
+    armory:      'assets/images/nav-icons/armory.png',
+    missions:    'assets/images/nav-icons/missions.png',
+    profile:     'assets/images/nav-icons/profile.png'
+});
+
+function _navIconHTML(iconKey, isMobile = false) {
+    const src = NAV_ICON_ASSETS[iconKey];
+    const size = isMobile ? 24 : 28;
+    const wrapCls = isMobile ? 'ms-nav-icon-wrap ms-nav-icon-wrap--mobile' : 'ms-nav-icon-wrap';
+    const imgCls = isMobile ? 'ms-nav-icon ms-nav-icon--mobile' : 'ms-nav-icon';
+    return `<span class="${wrapCls}" aria-hidden="true"><img src="${src}" width="${size}" height="${size}" alt="" class="${imgCls}" decoding="async" draggable="false" /></span>`;
+}
+
+function _navLinkHTML(route, label, iconKey) {
+    return `<a href="#${route}" data-route="${route}" class="ms-nav-link inline-flex items-center gap-2.5 px-3 py-1.5 rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-lg transition-colors">
+        ${_navIconHTML(iconKey, false)}
+        <span class="truncate">${label}</span>
+    </a>`;
+}
+
+function _drawerLinkHTML(route, label, iconKey) {
+    return `<a href="#${route}" data-route="${route}" data-drawer-link class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface hover:bg-light-surface-container dark:hover:bg-dark-surface-container transition-colors">
+        ${_navIconHTML(iconKey, true)}
         <span>${label}</span>
     </a>`;
 }
@@ -701,9 +727,9 @@ function _subNavLinkHTML(route, label) {
     return `<a href="#${route}" data-route="${route}" class="ms-nav-link px-3 py-1.5 rounded text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface transition-colors">${label}</a>`;
 }
 
-function _mobileNavLinkHTML(route, label, svgPaths) {
-    return `<a href="#${route}" data-route="${route}" class="ms-mobile-nav-link flex flex-col items-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant">
-        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75">${svgPaths}</svg>
+function _mobileNavLinkHTML(route, label, iconKey) {
+    return `<a href="#${route}" data-route="${route}" class="ms-mobile-nav-link flex flex-col items-center gap-0.5 text-light-on-surface-variant dark:text-dark-on-surface-variant transition-colors">
+        ${_navIconHTML(iconKey, true)}
         <span class="text-label-sm">${label}</span>
     </a>`;
 }
@@ -942,6 +968,9 @@ function _renderRoute(route = 'dashboard') {
     // Update active nav styles
     _root.querySelectorAll('.ms-nav-link').forEach((a) => {
         const active = a.dataset.route === route;
+        a.classList.toggle('is-nav-active', active);
+        if (active) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
         a.classList.toggle('bg-light-surface-container', active);
         a.classList.toggle('dark:bg-dark-surface-container', active);
         a.classList.toggle('text-light-primary', active);
@@ -954,10 +983,22 @@ function _renderRoute(route = 'dashboard') {
 
     _root.querySelectorAll('.ms-mobile-nav-link').forEach((a) => {
         const active = a.dataset.route === route;
+        a.classList.toggle('is-nav-active', active);
+        if (active) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
         a.classList.toggle('text-light-primary', active);
         a.classList.toggle('dark:text-dark-primary', active);
         a.classList.toggle('text-light-on-surface-variant', !active);
         a.classList.toggle('dark:text-dark-on-surface-variant', !active);
+    });
+
+    _root.querySelectorAll('[data-drawer-link]').forEach((a) => {
+        const active = a.dataset.route === route;
+        a.classList.toggle('is-nav-active', active);
+        if (active) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+        a.classList.toggle('bg-light-surface-container', active);
+        a.classList.toggle('dark:bg-dark-surface-container', active);
     });
 
     window.scrollTo({ top: 0, behavior: 'auto' });
